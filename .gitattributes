@@ -1,0 +1,25 @@
+# 本仓库的 fixtures/ 里有**真字节**样本（GB18030 / UTF-16LE / UTF-16BE /
+# UTF-8 BOM / CRLF），它们的价值全在字节本身。开发机普遍开着
+# `core.autocrlf=true`，若不在这里钉死，checkout 时会把 CRLF 改成 LF、
+# 某些工具还会吞掉 BOM —— 于是 fixtures 不再测它声称测的东西，而人眼
+# 几乎不可能发现「这份 UTF-16 文件其实是 UTF-8」。
+#
+# `src-tauri/tests/fixtures.rs` 逐字节守着这些属性，改坏会直接红。
+
+# 整个 fixtures 目录一律不做换行转换、不做编码猜测。
+fixtures/** -text -eol
+
+# 生成的样本不允许 diff（乱码噪音，没有可读性）；用
+# `node scripts/make-fixtures.mjs` 重新生成后 `git diff --stat` 看体积即可。
+fixtures/** -diff
+
+# 显式标成二进制，git 不会尝试把它当文本合并。
+fixtures/02-中文目录/笔记/图片/像素.png binary
+fixtures/05-utf16le.md binary
+fixtures/06-utf16be.md binary
+fixtures/07-gb18030.md binary
+fixtures/04-utf8-bom.md binary
+fixtures/03-crlf.md binary
+
+# 生成脚本本身是正常 UTF-8 文本，但必须保持 LF（脚本里的模板串含 \n）。
+scripts/make-fixtures.mjs text eol=lf

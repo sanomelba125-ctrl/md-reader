@@ -1,0 +1,1129 @@
+/* ==========================================================================
+   M2：阅读区排版（F01–F10）
+   配色气质与旧版 _tools/static/style.css 对齐，但用 CSS 变量解耦。
+   ========================================================================== */
+
+.doc-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* R11-S5：右下角的 `.zoom-pill` 要相对滚动容器定位。 */
+  position: relative;
+}
+
+/*
+ * R11-S5：Ctrl+滚轮缩放后右上角淡显当前字号。
+ *
+ * 刻意不用 toast —— 缩放是连续动作，连按五次会刷出五条提示，而用户只是
+ * 想知道「现在是多大」。淡显 900ms 后自己消失，`pointer-events: none`
+ * 保证它不吃任何点击（尤其不能挡住右上角的顶栏按钮）。
+ */
+.zoom-pill {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  z-index: 5;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--fg2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: zoom-pill-in 0.12s ease-out;
+}
+
+@keyframes zoom-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ======================= R11-A3：链接地址预览条 ======================= */
+
+/*
+ * 阅读区左下角一行等宽地址，Chrome 的「悬停看 URL」那套。
+ *
+ * 三个定位要点：
+ *
+ * 1. **`position: absolute` 而不是 `fixed`**：这条浮条属于阅读区，不属于
+ *    窗口。左侧有 296px 侧栏，贴窗口左下会盖在侧栏底部之上。它的定位
+ *    上下文是 `.shell__main`（唯一带 `position: relative` 的祖先）。
+ *
+ * 2. **`bottom: 26px` 是状态栏的高度**：`.shell__main` 的底部是状态栏，
+ *    `bottom: 0` 会压在状态栏上面。禅模式里状态栏被隐藏（`display: none`），
+ *    所以下面单独给一条 `bottom: 0` 的覆盖规则。
+ *
+ * 3. **`pointer-events: none` 是硬要求**：这条浮条横在正文左下角，那个
+ *    位置经常正好有链接或待办项，能吃掉鼠标就等于自己把它们变成不可点。
+ */
+.link-preview {
+  position: absolute;
+  left: 0;
+  bottom: 26px;
+  z-index: 40;
+  max-width: min(60%, 480px);
+  padding: 3px 10px;
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-top-right-radius: 5px;
+  background: var(--bg2);
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  animation: zoom-pill-in 0.1s ease-out;
+}
+
+/* 禅模式：状态栏被 `.shell.zen .statusbar { display: none }` 隐藏了，
+   浮条要补上那 26px，否则会在窗口底边留一条空白。 */
+.shell.zen .link-preview {
+  bottom: 0;
+}
+
+/* ====================== R11-A2：脚注悬浮气泡 ====================== */
+
+/*
+ * 挂在 `<body>` 上的单例，`position: fixed`（坐标由 JS 用
+ * `getBoundingClientRect()` 算好后写入 left/top）。
+ *
+ * 不复用 `.ann-tip` 那套：那个是「点我加高亮」的交互条，有按钮、有弹栈，
+ * 这个是纯只读预览，样式与生命周期都不同，混在一起会让 `.ann-tip`
+ * 的现有 E2E 断言变得要靠猜。
+ */
+.fn-popover {
+  position: fixed;
+  z-index: 520;
+  max-width: min(460px, 78vw);
+  max-height: 44vh;
+  overflow-y: auto;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg2);
+  color: var(--fg2);
+  font-size: 12.6px;
+  line-height: 1.62;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 26%);
+  animation: zoom-pill-in 0.12s ease-out;
+}
+
+/*
+ * 气泡里的 `<li>` 被剥掉了 id 与反向箭头，但它的外壳（`<p>` 的上下 margin、
+ * 列表项的缩进）还在。这里统一压平：气泡是一个小窗口，内部再有「段落间距」
+ * 就显得拥挤。
+ */
+.fn-popover p {
+  margin: 0;
+}
+
+.fn-popover p + p {
+  margin-top: 6px;
+}
+
+/* 气泡里的链接：默认可点（鼠标能移进来），所以不能 pointer-events: none */
+.fn-popover a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/*
+ * R7 §5.4 步骤 6：正文左右留白 44→48px，底部 140→120px。
+ * 底部原来留 140px 是为了「读到末尾还能往上滚一点」，实际 120px 已经
+ * 够让最后一行离开屏幕下沿；左右各加 4px 让 860px 的正文行宽退到
+ * 852px，一行的汉字数从约 52 掉到约 51，更接近 iA Writer 的舒适区。
+ */
+.doc {
+  margin: 0 auto;
+  padding: 36px 48px 120px;
+  font-size: var(--fs);
+  word-wrap: break-word;
+  /*
+   * R11-P8：行宽与行高从内联 style 搬到这里。
+   *
+   * 以前 Reader.tsx 与 EditPane.tsx 各自往 `.doc` 上写
+   * `style={{maxWidth: contentWidth, lineHeight}}` —— 内联样式的优先级
+   * 高于任何选择器，于是 m8.css 里 `body.zen-mode .doc { max-width: min(80ch, 92vw) }`
+   * 从来没生效过，专注模式的行宽和普通模式一模一样。
+   *
+   * applyUiToDom 早就在往 `:root` 写这两个变量，只是没人读。现在读它，
+   * 内联样式就不用写了，专注模式的选择器也就恢复了优先级。
+   * 变量缺失时的兜底值与 store 默认值保持一致，避免首帧闪一下。
+   */
+  max-width: var(--content-width, 860px);
+  line-height: var(--content-line-height, 1.75);
+}
+
+/* ---------------- 标题 ---------------- */
+
+.doc h1,
+.doc h2,
+.doc h3,
+.doc h4,
+.doc h5,
+.doc h6 {
+  scroll-margin-top: 64px;
+  position: relative;
+}
+/*
+ * R7 §5.4 步骤 6：废除「彩虹标题」。
+ *
+ * 之前 h2 蓝色、h3 绿色、h4 琥珀色 —— 一套密集的复习笔记里，三级标题
+ * 会同时出现三种颜色，读者的眼睛先看到颜色再看字，这是最典型的 AI
+ * 生成排版。改用单一墨色 + 字号/字重/留白分级，这也是 Typora、iA Writer、
+ * Bear 一致的选择：**标题的层级靠尺寸表达，不靠颜色**。
+ */
+.doc h1 {
+  font-size: 1.85em;
+  margin: 0 0 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+  color: var(--fg);
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+.doc h2 {
+  font-size: 1.38em;
+  margin: 36px 0 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line2);
+  font-weight: 650;
+  color: var(--fg);
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+}
+.doc h3 {
+  font-size: 1.15em;
+  margin: 26px 0 10px;
+  font-weight: 600;
+  color: var(--fg);
+  line-height: 1.5;
+}
+.doc h4 {
+  font-size: 1.02em;
+  margin: 20px 0 8px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+.doc h5,
+.doc h6 {
+  font-size: 0.96em;
+  margin: 20px 0 6px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.doc h1:first-child {
+  margin-top: 0;
+}
+
+.anchor-btn {
+  position: absolute;
+  left: -22px;
+  top: 0;
+  color: var(--dim2);
+  text-decoration: none;
+  opacity: 0;
+  font-size: 15px;
+  padding-right: 6px;
+  transition: opacity 0.12s;
+  user-select: none;
+}
+.doc h1:hover .anchor-btn,
+.doc h2:hover .anchor-btn,
+.doc h3:hover .anchor-btn,
+.doc h4:hover .anchor-btn,
+.doc h5:hover .anchor-btn,
+.doc h6:hover .anchor-btn,
+.anchor-btn:focus-visible {
+  opacity: 1;
+}
+.anchor-btn:hover {
+  color: var(--blue);
+}
+
+/*
+ * R11-A5：章节折叠箭头。
+ *
+ * 位置在 `.anchor-btn` 更左侧（`left: -44px`），两者都在 `h1..h6` 的
+ * `position: relative` 里绝对定位。平时 `opacity: 0` 完全不抢注意力；
+ * 悬停标题或该节已折叠时才出现 —— 后者是关键：折叠之后标题本身要有个
+ * 「这里被收起来了」的视觉标记，否则用户会以为自己把内容弄丢了。
+ */
+.h-fold-btn {
+  position: absolute;
+  left: -44px;
+  top: 0;
+  width: 18px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim2);
+  font-size: 11px;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, color 0.12s, background 0.12s;
+  user-select: none;
+}
+.doc h1:hover .h-fold-btn,
+.doc h2:hover .h-fold-btn,
+.doc h3:hover .h-fold-btn,
+.doc h4:hover .h-fold-btn,
+.doc h5:hover .h-fold-btn,
+.doc h6:hover .h-fold-btn,
+.h-fold-btn:focus-visible,
+.doc h1.h-folded .h-fold-btn,
+.doc h2.h-folded .h-fold-btn,
+.doc h3.h-folded .h-fold-btn,
+.doc h4.h-folded .h-fold-btn,
+.doc h5.h-folded .h-fold-btn,
+.doc h6.h-folded .h-fold-btn {
+  opacity: 1;
+}
+.h-fold-btn:hover {
+  color: var(--fg);
+  background: var(--bg4);
+}
+
+/*
+ * 被折叠的区间。
+ *
+ * 用 `display: none` 而不是 `max-height: 0`：折叠的目的是「跳过这一节」，
+ * 内容不该继续参与布局（`max-height` 方案下图片仍会被下载、锚点仍能被
+ * 搜到，折叠就变成了视觉欺骗）。要恢复可见性走 `revealSectionFor`。
+ */
+.section-folded {
+  display: none !important;
+}
+
+/*
+ * R11-A7：块级公式的复制按钮。
+ *
+ * 默认淡出，悬停公式才显形 —— 每个公式旁边常驻一颗按钮会把阅读节奏
+ * 打成一地补丁。`position: absolute` 在 `.math-ready` 上（下面那行给
+ * `.math-block` 补 `position: relative`）。
+ */
+.doc .math-block {
+  position: relative;
+}
+.math-copy-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg2);
+  color: var(--dim2);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, color 0.12s, background 0.12s;
+}
+.doc .math-block:hover .math-copy-btn,
+.math-copy-btn:focus-visible {
+  opacity: 1;
+}
+.math-copy-btn:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.math-copy-btn:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+
+/* ---------------- 正文 ---------------- */
+
+.doc p {
+  margin: 11px 0;
+}
+.doc ul,
+.doc ol {
+  margin: 11px 0 11px 26px;
+}
+.doc li {
+  margin: 5px 0;
+}
+.doc li > ul,
+.doc li > ol {
+  margin: 5px 0 5px 22px;
+}
+.doc li::marker {
+  color: var(--dim2);
+}
+.doc strong {
+  color: var(--fg);
+  font-weight: 700;
+}
+html[data-theme='dark'] .doc strong {
+  color: #fff;
+}
+/*
+ * R7 §5.4 步骤 6：<em> 之前被压成「无色斜体 + 青色」，中文原文里强调
+ * 一律是 *斜体*，青色在浅色主题上和正文对比度只有 2.8:1（不达 AAA）。
+ * 改回语义本身：斜体 + 正常墨色，靠字形区分而不是靠颜色。
+ */
+.doc em {
+  color: inherit;
+  font-style: italic;
+}
+.doc a {
+  color: var(--blue);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: 0.12s;
+}
+.doc a:hover {
+  border-bottom-color: var(--blue);
+}
+.doc a.ext::after {
+  content: '↗';
+  font-size: 0.75em;
+  margin-left: 2px;
+  opacity: 0.7;
+}
+.doc a.missing {
+  color: var(--dim2);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+.doc a.dangerous {
+  color: var(--red);
+}
+.doc a.dangerous::after {
+  content: '⚠';
+  margin-left: 2px;
+}
+.doc del,
+.doc s {
+  color: var(--dim2);
+}
+.doc hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 28px 0;
+}
+
+/* ---------------- 行内代码 ---------------- */
+
+/*
+ * R7 §5.4 步骤 6：行内代码去框去彩色。
+ * 原来 --cyan + 1px 边框 + 灰底，一段技术笔记里会有几十个青色小方块，
+ * 每块都在抢注意力。改回「只是等宽字体 + 极淡底色」，让代码在视觉上
+ * 退到与正文同一层，读者靠字形而不是颜色识别它。
+ */
+.doc code {
+  background: var(--bg4);
+  padding: 1.5px 5.5px;
+  border-radius: 4px;
+  font-size: 0.86em;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  border: none;
+}
+.doc a code {
+  color: var(--blue);
+}
+
+/* ---------------- 代码块（F03） ---------------- */
+
+.codeblock {
+  position: relative;
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  overflow: hidden;
+}
+.codeblock .cb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.codeblock .cb-lang {
+  font-family: var(--font-mono);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.codeblock .cb-info {
+  margin-left: auto;
+  color: var(--dim2);
+  font-size: 11px;
+}
+.codeblock .cb-btn {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  transition: 0.12s;
+}
+.codeblock .cb-btn:hover {
+  background: var(--bg5);
+  color: var(--fg);
+  border-color: var(--line);
+}
+
+.codeblock .cb-body {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.codeblock .gut {
+  flex: 0 0 auto;
+  padding: 13px 10px 13px 12px;
+  text-align: right;
+  color: var(--dim2);
+  font-family: var(--font-mono);
+  font-size: 12.6px;
+  line-height: 1.62;
+  user-select: none;
+  background: var(--code-bg);
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  border-right: 1px solid var(--line2);
+}
+.codeblock .gut i {
+  display: block;
+  font-style: normal;
+}
+.codeblock pre {
+  margin: 0;
+  padding: 13px 14px 13px 12px;
+  overflow: visible;
+  background: none;
+  border: none;
+  border-radius: 0;
+  flex: 1;
+  min-width: 0;
+}
+.codeblock pre code,
+.codeblock pre code.hljs {
+  background: transparent !important;
+  padding: 0;
+  color: var(--fg2);
+  font-size: 12.8px;
+  line-height: 1.62;
+  font-family: var(--font-mono);
+  display: block;
+  white-space: pre;
+}
+.codeblock.wrap .cb-body {
+  overflow-x: hidden;
+}
+/* MINOR-2（第二轮审计）的兜底：正常路径下 `code.ts` 只把 Shiki 的**内层**
+   `<code>` 内容搬进来，不会有嵌套 `<pre>`。但万一将来某个高亮器又返回整段
+   `<pre><code>`（或者有人直接把 `codeToHtml` 的返回值塞进 innerHTML），
+   这里要保证它不会再叠加一层 `.codeblock pre` 的 padding，
+   否则代码会整体右移、和左侧行号栏对不齐。 */
+.codeblock pre pre {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.codeblock.wrap pre code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.codeblock.wrap .gut {
+  display: none;
+}
+.codeblock.collapsed .cb-body {
+  max-height: 232px;
+  overflow-y: hidden;
+  position: relative;
+}
+.codeblock.collapsed .cb-body::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 70px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--code-bg));
+}
+.codeblock .cb-foot {
+  padding: 4px 10px;
+  background: var(--bg3);
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
+/* ---------------- 引用 ---------------- */
+
+/*
+ * R7 §5.4 步骤 6：引用块去彩色底、去圆角。
+ * gba(sel,.07) 的蓝底 + 左侧 3px 蓝条 + 右侧圆角，是「AI 生成卡片」
+ * 的经典三件套。改成一条 2.5px 的墨色细线 + 透明底，剩下的交给字号
+ * 和坐进一格的留白 —— 和纸质书的引用段落一致。
+ */
+.doc blockquote {
+  border-left: 2.5px solid var(--dim2);
+  background: transparent;
+  padding: 2px 0 2px 16px;
+  margin: 16px 0;
+  border-radius: 0;
+  color: var(--dim);
+}
+.doc blockquote p {
+  margin: 5px 0;
+}
+.doc blockquote strong {
+  color: var(--fg);
+}
+
+/* ---------------- 表格（F01） ---------------- */
+
+.tablewrap {
+  position: relative;
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/*
+ * R11-A6：表格复制微条。
+ *
+ * 平时 `opacity: 0`（不是 `display:none` —— 那会让鼠标移到角落时因为元素
+ * 突然出现而闪一下布局），悬停 `.tablewrap` 才淡入。`pointer-events: none`
+ * 在不可见时必须是关闭的，否则鼠标经过右上角会点到一个看不见的按钮。
+ */
+.tbl-tools {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+.tablewrap:hover .tbl-tools,
+.tbl-tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tbl-btn {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg2);
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.tbl-btn:hover {
+  background: var(--bg4);
+  color: var(--fg);
+  border-color: var(--dim2);
+}
+.tbl-btn:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+
+/*
+ * R11-A6：表头吸顶。
+ *
+ * 只在本节约束的滚动容器里生效 —— `.tablewrap` 自己横向滚不吸，
+ * 竖向滚动发生在 `.doc-scroll` 里，`position: sticky` 会相对它生效。
+ * 加 `background` 是必须的：`th` 默认透明，吸顶后会透出下面的行。
+ */
+.doc table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg2);
+}
+.doc table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+  margin: 0;
+}
+/*
+ * R7 §5.4 步骤 6：表格去掉所有竖线，只留行分隔。
+ * 审计原话是「粗硬 1px 网格边框笼子」—— 一张 5 列的复习表会有 6 条竖线
+ * 贯穿整页。学术论文和技术书籍的表格都不用竖线，靠留白对齐就够。
+ */
+.doc th {
+  background: transparent;
+  padding: 9px 13px;
+  text-align: left;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  border-right: none;
+  white-space: nowrap;
+  color: var(--fg2);
+}
+.doc td {
+  padding: 8px 13px;
+  border-bottom: 1px solid var(--line2);
+  border-right: none;
+  vertical-align: top;
+}
+.doc th:last-child,
+.doc td:last-child {
+  border-right: none;
+}
+.doc tbody tr:last-child td {
+  border-bottom: none;
+}
+.doc tbody tr:nth-child(even) {
+  background: rgba(var(--sel), 0.035);
+}
+.doc tbody tr:hover {
+  background: rgba(var(--sel), 0.07);
+}
+
+/* ---------------- 任务清单（F20） ---------------- */
+
+.doc ul.tasklist {
+  list-style: none;
+  margin-left: 6px;
+}
+.doc li.task {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 3px 8px;
+  margin: 2px 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: 0.1s;
+}
+.doc li.task.interactive {
+  cursor: pointer;
+}
+.doc li.task.interactive:hover {
+  background: rgba(var(--sel), 0.07);
+  border-color: var(--line2);
+}
+.doc li.task .cb {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 1.6px solid var(--dim2);
+  border-radius: 4px;
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: transparent;
+  transition: 0.12s;
+  background: var(--bg);
+}
+.doc li.task.done .cb {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.doc li.task.done .tx {
+  color: var(--dim2);
+  text-decoration: line-through;
+}
+.doc li.task .tx {
+  flex: 1;
+  min-width: 0;
+}
+.doc li.task .tx p {
+  display: inline;
+  margin: 0;
+}
+
+.task-stat {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 16px;
+  padding: 9px 14px;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.task-stat b {
+  color: var(--green);
+  font-size: 14px;
+}
+.task-stat .bar {
+  flex: 1;
+  height: 6px;
+  background: var(--bg5);
+  border-radius: 3px;
+  overflow: hidden;
+  min-width: 60px;
+}
+.task-stat .bar > i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  border-radius: 3px;
+  transition: width 0.3s;
+}
+.task-stat .task-hint {
+  color: var(--dim2);
+}
+
+/* ---------------- 图片（F05） ---------------- */
+
+.doc img {
+  max-width: 100%;
+  border-radius: var(--radius);
+  margin: 14px 0;
+  display: block;
+  cursor: zoom-in;
+  border: 1px solid var(--line2);
+}
+
+/*
+ * R11-A4：深色主题下的图片护眼柔化。
+ *
+ * 亮底截图（白底 PPT、白底公式）在深色主题里是一块晃眼的纯白，看几秒眼睛就酸。
+ * `brightness(0.88)` 把它压到和正文亮度接近的程度，`contrast(1.03)` 补回
+ * 压暗损失的细节层次；悬停恢复原亮度，需要细看图表时不用来回切主题。
+ *
+ * 不用 `opacity`：那会让图片半透明、把底下的正文纹理透出来，看起来是脏的。
+ * `transition` 只做 `filter`，不动布局，滚动手感不受影响。
+ */
+html[data-theme='dark'] .doc img:not(.no-dim) {
+  filter: brightness(0.88) contrast(1.03);
+  transition: filter 0.18s ease;
+}
+html[data-theme='dark'] .doc img:not(.no-dim):hover {
+  filter: brightness(1);
+}
+
+/*
+ * R11-A4：透明底 PNG/SVG 的可见性底衬。
+ *
+ * 黑字透明底的架构图在深色主题里几乎看不见（黑底黑字）。给一层极淡的白
+ * （6%）就够把前景托起来，同时又不会变成刺眼的纯白块。
+ *
+ * 四条选择器：`src` 里带扩展名的是直链，`data-raw-src` 是 `decorateImages`
+ * 保存的原始路径（`src` 可能已经被改写成 `asset:` URL 了，查不到后缀）。
+ */
+html[data-theme='dark'] .doc img[src*='.png'],
+html[data-theme='dark'] .doc img[src*='.svg'],
+html[data-theme='dark'] .doc img[data-raw-src$='.png'],
+html[data-theme='dark'] .doc img[data-raw-src$='.svg'] {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+}
+
+/* ---------------- Mermaid（F04） ---------------- */
+
+.mermaid-host {
+  margin: 18px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  overflow: hidden;
+}
+.mermaid-host .mermaid-stage {
+  padding: 16px;
+  text-align: center;
+  overflow: auto;
+  position: relative;
+  cursor: grab;
+}
+.mermaid-host .mermaid-stage.grabbing {
+  cursor: grabbing;
+}
+.mermaid-host .mermaid-stage svg {
+  max-width: none !important;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  transition: transform 0.06s linear;
+  transform-origin: 0 0;
+}
+.mermaid-host.mermaid-err {
+  padding: 12px 14px;
+  background: rgba(248, 81, 73, 0.08);
+  border-color: rgba(248, 81, 73, 0.4);
+  color: var(--red);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+}
+
+/* P1-6：每张图顶部的工具条。
+   以前 exportSvg/exportPng 写好了却没有入口，用户点不到导出。 */
+.mermaid-host .mermaid-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+  /* 工具条本身不参与拖拽平移 */
+  cursor: default;
+  user-select: none;
+}
+.mermaid-host .mb-btn {
+  flex: 0 0 auto;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mermaid-host .mb-btn:hover {
+  background: var(--bg4);
+  border-color: var(--line);
+  color: var(--fg);
+}
+.mermaid-host .mb-btn:active {
+  transform: translateY(1px);
+}
+.mermaid-host .mb-zoom {
+  flex: 0 0 auto;
+  min-width: 38px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim2);
+  font-variant-numeric: tabular-nums;
+}
+.mermaid-host .mb-sp {
+  flex: 1 1 auto;
+}
+
+.mermaid-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  overflow: hidden;
+}
+.mermaid-fullscreen svg {
+  background: var(--code-bg);
+  border-radius: 8px;
+}
+/* 全屏里也放导出按钮：用户放大到全屏往往就是为了截图或导出 */
+.mfs-bar {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 2;
+}
+.mfs-btn {
+  padding: 4px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mfs-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.mfs-close {
+  margin-left: 4px;
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 30px;
+  cursor: pointer;
+  line-height: 1;
+  opacity: 0.8;
+}
+.mfs-close:hover {
+  opacity: 1;
+}
+
+/* ---------------- 脚注 ---------------- */
+
+.doc .footnotes {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9em;
+  color: var(--dim);
+}
+.doc .footnotes ol {
+  margin-left: 20px;
+}
+
+/* ---------------- 打印 ---------------- */
+
+/*
+ * 打印（F30 的 PDF 出口）走的是「同一窗口 window.print()」，不是开新窗口：
+ * WebView2 里 window.open 会被拦，用户只会看到一条无从下手的提示。
+ * exportDoc.ts 在打印前把正文副本塞进 #print-root 并给 body 挂 .printing，
+ * 打印结束后再摘掉，所以屏幕上永远不会看到这个容器。
+ */
+#print-root {
+  display: none;
+}
+
+@media print {
+  /* 打印专用副本存在时，整份界面都不参与排版 —— 比逐条 display:none 可靠：
+     侧栏、标签栏、状态栏、右键菜单、命令面板、toast 一个都不用单独列。 */
+  body.printing #root {
+    display: none !important;
+  }
+  body.printing #print-root {
+    display: block !important;
+  }
+
+  .shell__side,
+  .shell__right,
+  .topbar,
+  .statusbar,
+  .tabbar,
+  .toasts,
+  .progressbar,
+  .cmd-overlay,
+  .ctx-menu,
+  .more-menu,
+  .more-backdrop,
+  .ann-bar,
+  .mermaid-bar,
+  .mfs-bar,
+  .cb-head,
+  .cb-foot,
+  .gut,
+  .anchor-btn,
+  .task-stat,
+  /* R11：这三组都是 R11 新加的悬停控件，打印/导出时同样不该出现 */
+  .h-fold-btn,
+  .tbl-tools,
+  .math-copy-btn {
+    display: none !important;
+  }
+  html,
+  body,
+  #root,
+  #print-root,
+  .shell,
+  .shell__main,
+  .doc-scroll {
+    overflow: visible !important;
+    height: auto !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  body {
+    margin: 0;
+  }
+  /* 标题、表格、图、代码块都别被分页劈开 */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    break-after: avoid;
+  }
+  table,
+  figure,
+  img,
+  .alert {
+    break-inside: avoid;
+  }
+  .codeblock {
+    break-inside: avoid;
+    background: #f6f8fa !important;
+  }
+  .doc {
+    max-width: none !important;
+    padding: 0;
+    color: #111 !important;
+  }
+  /* 深色主题下很多元素靠浅色字压在深色底上，打出来会变成一片白 —— 直接锁死 */
+  .doc :is(p, li, td, th, h1, h2, h3, h4, h5, h6, strong, em, span, a, code) {
+    color: #111 !important;
+  }
+  .doc code,
+  .doc pre {
+    background: #f6f8fa !important;
+  }
+  .doc a {
+    text-decoration: underline;
+  }
+  /* 折叠的代码块在纸上必须完整 */
+  .codeblock.collapsed .cb-body {
+    max-height: none !important;
+  }
+  .codeblock.collapsed .cb-body::after {
+    display: none !important;
+  }
+  /* R11-A4：深色主题的护眼滤镜与透明底衬在纸上都是错的 —— 纸是白的，
+     压暗只会让图变灰，白底衬则完全看不见但会盖住边框。 */
+  .doc img {
+    filter: none !important;
+    background: transparent !important;
+  }
+  /* R11-A5：打印时折叠章节必须全部展开，否则纸上少半篇内容 */
+  .section-folded {
+    display: revert !important;
+  }
+  /* R11-P9：可折叠 Callout 同理，`<details>` 没 open 时内容不参与排版 */
+  .alert-fold > .alert-body {
+    display: block !important;
+  }
+  .alert-fold:not([open]) > .alert-body {
+    display: block !important;
+  }
+  @page {
+    margin: 14mm;
+  }
+}

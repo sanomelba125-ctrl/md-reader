@@ -1,0 +1,81 @@
+[package]
+name = "md-reader"
+version = "3.0.0"
+description = "MD 阅读器 · 离线本地优先的 Markdown 阅读器"
+authors = ["MD Reader"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "md_reader_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# 文件遍历（ripgrep 同款，支持 .gitignore）
+ignore = "0.4"
+
+# 文件监听
+notify = "6"
+notify-debouncer-full = "0.3"
+
+# 编码识别与转换
+encoding_rs = "0.8"
+chardetng = "0.1"
+
+# 哈希（冲突检测 / 内容指纹）
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+# SQLite（bundled：编译进二进制，用户无需安装）
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# 错误处理
+thiserror = "2"
+
+# 正则（轻量版，够搜索用）
+regex-lite = "0.1"
+
+# 时间
+time = { version = "0.3", features = ["formatting", "macros", "local-offset"] }
+
+# 日志
+log = "0.4"
+env_logger = "0.11"
+
+# 路径规范化 / 平台
+dunce = "1"
+
+# ---- 平台限定依赖（v3.2 跨平台移植） ----
+#
+# 为什么要按 target 拆：这两条在 Android 上根本编不过 ——
+# `tauri-plugin-single-instance` 依赖桌面端的进程/窗口互斥能力，
+# `windows` crate 是 Win32 绑定，交叉编译 aarch64-linux-android 时
+# 会直接卡在 sysroot 头文件上。它们在桌面端的用法（lib.rs 的
+# `.plugin(...)` / fileassoc / shellmenu / shell / fs_ops）都已被
+# `#[cfg(windows)]` 或 `#[cfg(desktop)]` 隔离，移进 target 表即可。
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = ["Win32_UI_Shell", "Win32_System_Registry", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[profile.dev]
+incremental = true

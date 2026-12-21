@@ -1,0 +1,597 @@
+/* ==========================================================================
+   M5：编辑模式 / 大纲面板 / 历史版本
+   ========================================================================== */
+
+/* ---------------- 大纲面板（F09） ---------------- */
+
+.outline-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+/* R7 §5.4 步骤 5：与 .ann-panel-head / .m8-bl-head 统一为 42px。 */
+.outline-head {
+  flex: 0 0 auto;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--line2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg2);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.outline-title {
+  color: var(--dim);
+}
+.outline-count {
+  color: var(--dim2);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.outline-spacer {
+  flex: 1;
+}
+/* R16-4：大纲头部的「折起 / 展开」。
+   用 `.mini-btn` 的既有外观，只把内边距与字号收一点 —— 大纲头只有 42px 高，
+   两个按钮加关闭按钮挤在一起时，默认尺寸会把标题文字挤没。 */
+.ol-fold {
+  flex: 0 0 auto;
+  margin-right: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.ol-fold:last-of-type {
+  margin-right: 8px;
+}
+.outline-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0 40px;
+}
+.outline-empty {
+  padding: 20px 14px;
+  font-size: 12px;
+  color: var(--dim2);
+  line-height: 1.75;
+}
+.outline-empty code {
+  background: var(--bg4);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ol-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+  padding: 4px 12px 4px 14px;
+  font: inherit;
+  font-size: 12.4px;
+  color: var(--dim);
+  cursor: pointer;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: 0.1s;
+}
+.ol-item:hover {
+  color: var(--fg);
+  background: var(--bg4);
+}
+.ol-item.on {
+  color: var(--blue);
+  border-left-color: var(--blue);
+  font-weight: 600;
+  background: rgba(var(--sel), 0.1);
+}
+.ol-item.lv1 {
+  padding-left: 14px;
+  font-weight: 700;
+  color: var(--fg2);
+}
+.ol-item.lv3 {
+  padding-left: 26px;
+}
+.ol-item.lv4 {
+  padding-left: 38px;
+  font-size: 12px;
+}
+/* R11-A5：以前 `Math.min(h.level, 4)` 把 h5/h6 压成 lv4，缩进到第 3 层就
+   不再变化，于是五级、六级标题看起来跟四级完全一样。补两档更细的缩进。 */
+.ol-item.lv5 {
+  padding-left: 48px;
+  font-size: 11.8px;
+}
+.ol-item.lv6 {
+  padding-left: 56px;
+  font-size: 11.6px;
+  color: var(--dim2);
+}
+
+/* R11-A5：大纲即时过滤框。只在标题够多时出现，所以样式可以低调些 ——
+   它不该在视觉上和标题列表抢注意力。 */
+.ol-filter {
+  flex: 0 0 auto;
+  margin: 0 10px 6px 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.ol-filter::placeholder {
+  color: var(--dim2);
+}
+.ol-filter:focus {
+  border-color: var(--blue);
+}
+
+/* ---------------- 历史版本面板（F29） ---------------- */
+
+.history-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.history-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px 40px;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  font-size: 12.3px;
+  background: var(--bg);
+  transition: 0.12s;
+}
+.history-item:hover {
+  border-color: var(--blue);
+  background: var(--bg3);
+}
+.history-time {
+  font-family: var(--font-mono);
+  color: var(--fg2);
+  font-size: 12px;
+}
+.history-size {
+  color: var(--dim2);
+  font-size: 11px;
+}
+.history-act {
+  margin-left: auto;
+  color: var(--blue);
+  font-size: 11.5px;
+}
+
+.preview-box {
+  max-height: 46vh;
+  overflow: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 11px;
+  font-family: var(--font-mono);
+  font-size: 11.8px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+  color: var(--fg2);
+}
+
+/* ---------------- 编辑模式（F27） ---------------- */
+
+.edit-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.edit-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.edit-title {
+  color: var(--amber);
+  font-weight: 700;
+}
+.edit-dirty {
+  color: var(--red);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+/* P2-2：编辑中按 Ctrl+L 锁回去时的角标。
+   编辑器这时留着但只读 —— 必须让用户一眼看出「为什么打不进去」，
+   否则会以为编辑器卡了。 */
+.edit-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--amber);
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--amber);
+  border-radius: 999px;
+  opacity: 0.85;
+}
+.edit-clean {
+  color: var(--green);
+  font-size: 11.5px;
+}
+.edit-spacer {
+  flex: 1;
+}
+.edit-meta {
+  color: var(--dim2);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+.edit-head kbd {
+  font-size: 9.5px;
+  padding: 0 4px;
+}
+
+.edit-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+/*
+ * R16-3：纯源码模式。
+ *
+ * 预览整块不渲染（React 里 `viewMode === 'split' &&` 就把它摘掉了），
+ * 所以这里只需把左栏从固定百分比改成吃满整行。
+ * 不用 `width: 100%` —— `flex-basis` 还压在 `--edit-left-pct` 上。
+ */
+.edit-body.source-only .edit-left {
+  flex: 1 1 100%;
+  max-width: none;
+  border-right: none;
+}
+.edit-left {
+  /* R11-P10：宽度由 JS 写的 CSS 变量决定，能用拖拽调。
+     默认 50%，钳位在 25%–75%（钳位在 `EditPane.startResize` 里）。 */
+  flex: 0 0 var(--edit-left-pct, 50%);
+  min-width: 0;
+  display: flex;
+  /* R16-3：格式条在编辑器上方，两者纵向排布。min-height:0 让 CodeMirror
+     的滚动容器能真的收缩（否则 flex 子项的默认 min-height:auto 会把它顶到
+     内容高度，整页跟着变长）。 */
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/*
+ * R16-3：Markdown 格式工具栏。
+ *
+ * 8 颗纯文字按钮，固定 28px 高、不换行、可以横向滚（窄屏时）。
+ * 刻意**不用**图标：仓库的 `Icon` 只有一套线性图标，加粗/斜体这类排版符号
+ * 用文字反而更好认，也不会为了这一条往图标集里塞 8 个新名字。
+ */
+.edit-fmt-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.edit-fmt-bar::-webkit-scrollbar {
+  display: none;
+}
+.edit-fmt-btn {
+  flex: 0 0 auto;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--fg2);
+  background: var(--bg4);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.1s, border-color 0.1s, background 0.1s;
+}
+.edit-fmt-btn:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--blue);
+}
+.edit-fmt-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.edit-fmt-btn:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+.edit-right {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+/*
+ * R11-P10：分栏拖拽条。
+ *
+ * 只有 5px 宽，视觉上是一条线；hover / 拖拽时才显形，避免在安静的双栏里
+ * 多出一条永久可见的粗缝。`touch-action: none` 让触屏上不会把拖拽当成滚动。
+ */
+.edit-resizer {
+  flex: 0 0 5px;
+  cursor: col-resize;
+  background: var(--line);
+  transition: background 0.12s;
+  touch-action: none;
+}
+.edit-resizer:hover,
+.edit-resizer:focus-visible {
+  background: var(--blue);
+  outline: none;
+}
+/* 拖拽期间全局禁选中，否则会把预览里的文字一路刷蓝 */
+body.edit-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+.edit-preview-label {
+  flex: 0 0 auto;
+  padding: 3px 12px;
+  font-size: 10.5px;
+  color: var(--dim2);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--line);
+}
+.edit-preview-scroll {
+  flex: 1;
+  overflow-y: auto;
+}
+.edit-preview-scroll .doc {
+  padding: 18px 20px 60px;
+}
+
+.md-editor {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+.md-editor .cm-editor {
+  height: 100%;
+}
+.md-editor .cm-editor.cm-focused {
+  outline: none;
+}
+.md-editor .cm-scroller {
+  background: var(--code-bg);
+}
+.md-editor .cm-content {
+  color: var(--fg2);
+  caret-color: var(--blue);
+}
+.md-editor .cm-gutters {
+  background: var(--bg2);
+  color: var(--dim2);
+  border-right: 1px solid var(--line2);
+}
+.md-editor .cm-activeLine {
+  background: rgba(var(--sel), 0.06);
+}
+.md-editor .cm-selectionBackground,
+.md-editor .cm-content ::selection {
+  background: rgba(var(--sel), 0.25) !important;
+}
+/* Markdown 语法着色（浅色/护眼主题下用自定义色，避免 oneDark 的深色底） */
+.md-editor[data-theme='light'] .cm-content,
+.md-editor[data-theme='sepia'] .cm-content {
+  color: var(--fg2);
+}
+.md-editor .cm-panels {
+  background: var(--bg3);
+  color: var(--fg);
+}
+.md-editor .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.md-editor .cm-search input {
+  background: var(--bg4);
+  border: 1px solid var(--line);
+  color: var(--fg);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.md-editor .cm-search button {
+  background: var(--bg4);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  border-radius: 5px;
+  padding: 2px 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11.5px;
+}
+.md-editor .cm-search button:hover {
+  color: var(--fg);
+  border-color: var(--blue);
+}
+
+/* 窄屏时编辑分屏改为上下 */
+@media (max-width: 900px) {
+  .edit-body {
+    flex-direction: column;
+  }
+  .edit-left {
+    flex: 1 1 50%;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .edit-right {
+    flex: 1 1 50%;
+  }
+  /* R11-P10：上下分栏时拖拽条没有意义（比例算的是宽度，方向却是纵向），
+     直接藏掉而不是留一条点了没反应的线。 */
+  .edit-resizer {
+    display: none;
+  }
+  .edit-meta {
+    display: none;
+  }
+}
+
+/* ============ P1-5：冲突差异对比（CodeMirror merge） ============ */
+
+.diff-modal {
+  width: min(1180px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.diff-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+}
+.diff-legend {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  padding: 2px 2px 0;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.diff-meta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.8px;
+  color: var(--dim2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diff-host {
+  flex: 1 1 auto;
+  min-height: 340px;
+  max-height: 62vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--code-bg);
+}
+.diff-host .cm-mergeView {
+  height: 100%;
+}
+.diff-host .cm-mergeView .cm-editor {
+  height: 100%;
+}
+/* 两栏之间的分隔线：MergeView 自己插的是 .cm-mergeViewEditors */
+.diff-host .cm-mergeViewEditors {
+  gap: 0;
+}
+.diff-host .cm-mergeViewEditor + .cm-mergeViewEditor {
+  border-left: 1px solid var(--line2);
+}
+/*
+ * 改动块配色。
+ *
+ * CodeMirror merge 的插入/删除高亮默认是半透明绿/红，深色主题下几乎看不见，
+ * 这里按主题给一套明确的底色。`--green`/`--red` 没有 RGB 分量变量
+ * （主题里只定义了十六进制），所以直接用 8 位十六进制透明度，不再套 color-mix。
+ */
+.diff-host .cm-changedLine {
+  background: rgba(63, 185, 80, 0.14);
+}
+.diff-host .cm-changedLineGutter {
+  background: rgba(63, 185, 80, 0.26);
+}
+.diff-host .cm-deletedLine {
+  background: rgba(248, 81, 73, 0.14);
+}
+.diff-host .cm-deletedText {
+  background: rgba(248, 81, 73, 0.3);
+}
+.diff-host .cm-insertedLine {
+  background: rgba(63, 185, 80, 0.14);
+}
+.diff-host .cm-changedText {
+  background: rgba(63, 185, 80, 0.3);
+  border-radius: 2px;
+}
+.diff-empty {
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--dim);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+html[data-theme='light'] .diff-host .cm-changedLine,
+html[data-theme='light'] .diff-host .cm-insertedLine {
+  background: rgba(40, 160, 70, 0.13);
+}
+html[data-theme='light'] .diff-host .cm-deletedLine {
+  background: rgba(200, 40, 35, 0.11);
+}
+html[data-theme='sepia'] .diff-host .cm-changedLine,
+html[data-theme='sepia'] .diff-host .cm-insertedLine {
+  background: rgba(40, 140, 70, 0.13);
+}
+html[data-theme='sepia'] .diff-host .cm-deletedLine {
+  background: rgba(190, 60, 45, 0.12);
+}

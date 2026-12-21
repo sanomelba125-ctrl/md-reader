@@ -1,0 +1,1729 @@
+/* ==========================================================================
+   M3：侧栏三标签 / 搜索面板 / 快速打开 / 进度角标
+   ========================================================================== */
+
+/* ---------------- 侧栏头部与根目录 ---------------- */
+
+/* P1-7：`.shell__side-wrap` 已随 App.tsx 里那两层多余包裹一起删掉
+   （`.shell__side` 一直由 Sidebar 组件自己渲染）。这里保留一条注释说明
+   原因，免得以后有人看到「样式没了」又加回去。 */
+
+/*
+ * R7 §5.4 步骤 5：侧栏头部 48→42px，与 .topbar 齐平。
+ * 两条横线（顶栏底边、侧栏头底边）在一个高度上时，视觉上是一条通到
+ * 左边的整线；不等高时就是两个错开的台阶，看着像布局没对齐。
+ */
+.side-head {
+  height: 42px;
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line2);
+}
+/*
+ * R7 §5.2：品牌区去掉 📚 与绿色高亮，改成极简单色标题。
+ * 侧栏顶上这颗标题的职责只是「告诉用户这是哪儿」，不是品牌广告位；
+ * 一个绿色小字在深色侧栏里比文件名还亮，视线每次都被拽过去。
+ */
+.side-brand {
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--fg);
+}
+.side-brand span {
+  color: var(--dim);
+}
+
+.side-root {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+/*
+ * 空态的唯一入口：还没加任何工作区根时的「打开文件夹」。
+ *
+ * R7-1 起改成实心按钮：虚线框是「这里还能加东西」的占位提示语，
+ * 而侧栏里唯一的入口不该看起来像个待填的表单格子。
+ * `justify-content: center` 让图标 + 文字整体居中（这是 button，
+ * 默认的文字居中管不了 inline-flex 的排布）。
+ */
+.side-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--fg2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: 0.12s;
+}
+.side-add-btn:hover {
+  border-color: var(--blue);
+  background: var(--bg4);
+  color: var(--fg);
+}
+.side-root-select {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.side-root-select:focus {
+  border-color: var(--blue);
+}
+
+/* ---------------- P1-6：命名工作区 + 扫描模式 ---------------- */
+
+/* 侧栏顶栏右侧那颗「工作区」按钮 */
+.side-ws-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: 0.12s;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.side-ws-btn:hover,
+.side-ws-btn.on {
+  border-color: var(--line2);
+  background: var(--bg4);
+  color: var(--fg);
+}
+/* R7 §5.2：当前根目录组还没存成命名工作区时的小圆点 */
+.side-ws-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+/* 工作区菜单：从 .side-head 下沿往下贴，宽度跟侧栏一致（去掉两边 padding） */
+.ws-menu {
+  flex: 0 0 auto;
+  margin: 0 0 2px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg3);
+  padding: 6px 0 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.ws-menu-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 2px 10px 6px;
+}
+.ws-menu-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--dim);
+}
+.ws-menu-sub {
+  font-size: 11px;
+  color: var(--dim2);
+}
+.ws-menu-empty {
+  padding: 8px 10px 12px;
+  font-size: 11.8px;
+  line-height: 1.7;
+  color: var(--dim);
+}
+.ws-menu-list {
+  display: flex;
+  flex-direction: column;
+}
+.ws-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+}
+/*
+ * BUG-03：`var(--sel)` 是 RGB 三元组字符串（`'96,165,250'`），
+ * 只能塞进 `rgba()` 里用。直接写 `background: var(--sel)` 是无效声明，
+ * 浏览器直接丢弃 —— 也就是说「当前工作区」这一行的高亮**从来没显示过**。
+ */
+.ws-row.on {
+  background: rgba(var(--sel), 0.13);
+}
+.ws-pick {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 6px 5px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-pick:hover:not(:disabled) {
+  background: var(--bg4);
+}
+.ws-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.ws-row.on .ws-name {
+  font-weight: 600;
+  color: var(--blue);
+}
+.ws-meta {
+  flex: 0 0 auto;
+  font-size: 10.8px;
+  color: var(--dim2);
+}
+.ws-confirm {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding-right: 2px;
+}
+.ws-del {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--dim2);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ws-del:hover:not(:disabled) {
+  background: var(--bg5);
+  color: var(--red);
+}
+.ws-del:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ws-actions {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px 0;
+}
+.ws-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--fg2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: 0.12s;
+}
+.ws-act:hover:not(:disabled) {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.ws-act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ws-naming {
+  display: flex;
+  gap: 5px;
+  padding: 8px 10px 0;
+}
+.ws-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.ws-input:focus {
+  border-color: var(--blue);
+}
+
+/* 文件树工具栏里的扫描模式开关 */
+.tree-mode {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--dim);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  transition: 0.12s;
+}
+.tree-mode:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.tree-mode.on {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: var(--bg5);
+}
+
+/* 全部文件模式下，非 md 的行压暗一档，一眼能区分 */
+.tree-item.raw .tree-name {
+  color: var(--dim);
+}
+
+/* P1-6：切换工作区后「这些根找不到了」的提示条 */
+.side-missing {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg3);
+}
+.side-missing-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--amber);
+  word-break: break-all;
+}
+.side-missing-x {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.side-missing-x:hover {
+  background: var(--bg5);
+  color: var(--fg);
+}
+
+/* ---------------- 三标签 ---------------- */
+
+.side-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
+  padding: 0 6px;
+}
+.side-tabs button {
+  flex: 1;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 9px 4px;
+  cursor: pointer;
+  transition: 0.12s;
+}
+.side-tabs button:hover {
+  color: var(--fg);
+}
+.side-tabs button.on {
+  color: var(--blue);
+  border-bottom-color: var(--blue);
+  font-weight: 600;
+}
+
+.side-body {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+}
+.pane {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------- 文件树 ---------------- */
+
+.tree-tool {
+  display: flex;
+  gap: 6px;
+  padding: 7px 10px;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/*
+ * R11-S8：排序按钮。图标 + 一个字组成的紧凑按钮，宽度比普通 `.icon-btn`
+ * 宽一点点（要放下那个字），但仍要能塞进 28px 高的工具栏。
+ *
+ * 与「全部折叠」按钮的区别只在多了一个字，所以 hover/焦点外观统一交给
+ * `.icon-btn` 的既有规则，这里只补布局。
+ */
+.tree-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  min-width: 28px;
+  padding: 0 5px;
+}
+.tree-sort__tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--dim);
+}
+.tree-sort:hover .tree-sort__tag {
+  color: var(--fg);
+}
+.tree-filter {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.tree-filter:focus {
+  border-color: var(--blue);
+}
+
+.tree {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 16px;
+}
+
+/* P1-7：后台扫描进度条。
+   进度是**不确定态**（后端只报已扫到多少，不报总数 —— 大目录下先数一遍
+   等于白扫一遍），所以用一条来回滑动的光带，而不是按比例填充。
+   `animation` 在 prefers-reduced-motion 下会被 global.css 的全局规则关掉，
+   那时它退化成一条静止的浅色条，仍然能表达「正在做事」。 */
+.side-scan {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 7px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg3);
+}
+.side-scan-bar {
+  flex: 0 0 auto;
+  position: relative;
+  width: 52px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bg5);
+  overflow: hidden;
+}
+.side-scan-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: 2px;
+  background: var(--blue);
+  animation: side-scan-slide 1.15s ease-in-out infinite;
+}
+@keyframes side-scan-slide {
+  0% {
+    left: -40%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+.side-scan-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--fg2);
+  font-variant-numeric: tabular-nums;
+}
+.side-scan-cancel {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: var(--fg2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.side-scan-cancel:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.tree-empty {
+  padding: 26px 16px;
+  text-align: center;
+  color: var(--dim2);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.tree-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--dim);
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  user-select: none;
+}
+.tree-group:hover {
+  color: var(--fg);
+}
+/*
+ * R7 §5.2：箭头从字符 `▾` 换成矢量图标（`chevronRight`/`chevronDown`），
+ * 方向由图标本身决定 —— 原来那条 `.tree-group.closed .tree-arrow
+ * { transform: rotate(-90deg) }` 必须删掉，否则 `chevronRight` 会被再转 90°
+ * 变成朝上。
+ */
+.tree-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  flex: 0 0 12px;
+  color: var(--dim2);
+}
+.tree-group:hover .tree-arrow {
+  color: var(--dim);
+}
+.tree-gt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-cnt {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--dim2);
+  letter-spacing: 0;
+}
+
+/*
+ * R7 §5.4 步骤 4：文件行的选中态改圆角胶囊。
+ *
+ * 原来是一条通栏蓝色左边框 + 整行蓝底，在 30 层缩进之后那条左侧竖线
+ * 离文件名已经很远，看起来像「页面的边」而不是「这一行被选中」。
+ * 改成内缩的圆角胶囊，高亮跟着文字走。
+ */
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5.5px 10px 5.5px calc(28px + var(--depth, 0) * 14px);
+  margin: 1px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--dim);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-item:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.tree-item.on {
+  background: rgba(var(--sel), 0.12);
+  color: var(--fg);
+  font-weight: 500;
+}
+.tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 角标：已读 / 复习次数 */
+.tree-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+.tree-badge.read {
+  color: var(--green);
+}
+.tree-badge.count {
+  color: var(--amber);
+  background: rgba(210, 153, 34, 0.14);
+}
+/*
+ * R7-3（BUG-13）：批注角标以前完全没有样式 —— `Sidebar.tsx` 里写着
+ * `<span className="tree-badge ann">✎{n}</span>`，但全项目搜不到
+ * `.tree-badge.ann`，于是它只是一串跟着文件名跑的裸文字，和「已读 ✓」
+ * 「打开过 3 次」挤在同一条基线上，看起来像文件名的一部分。
+ * R7 §5.4：底色统一到低饱和琥珀（与「复习次数」的 has 调用区分开）。
+ */
+.tree-badge.ann {
+  color: var(--amber);
+  background: rgba(210, 153, 34, 0.14);
+}
+
+/*
+ * R7 §5.4 步骤 4：多级目录树缩进。
+ *
+ * 逐层缩进用 CSS 变量 `--depth`（组件里 `style={{'--depth': n}}`），
+ * 而不是给每一层写一个 `padding-left` 类 —— 层数由磁盘决定，样式写不出来。
+ * 目录行从 10px 起，文件行多 18px（它挂在目录下面一层）。
+ * 文件行的 padding 已在上面的 `.tree-item` 主规则里带 `--depth`，这里不再覆盖。
+ */
+.tree-group {
+  padding-left: calc(10px + var(--depth, 0) * 14px);
+  margin: 1px 6px;
+  border-radius: 6px;
+}
+
+/* R7-3：侧栏标题栏的「打开文件」按钮（常驻，见 Sidebar.tsx 头部注释） */
+.side-head-btn {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1;
+  padding: 4px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.side-head-btn:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+
+/* R7-3：有根时的「根选择器 + 添加 + 移除」一行 */
+/*
+ * R8-6：`.side-root` 已经有 `padding: 8px 10px`，这里再叠一层就变成双重内边距
+ * （顶部实际 14px，比下面每条边都厚一截）。行内元素只保留 `gap`。
+ */
+.side-root-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.side-root-bar .side-root-select {
+  flex: 1;
+  min-width: 0;
+}
+.side-root-add,
+.side-root-rm {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg2);
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.side-root-add:hover {
+  color: var(--fg);
+  background: var(--bg4);
+}
+.side-root-rm:hover {
+  color: var(--red);
+  background: var(--bg4);
+  border-color: var(--red);
+}
+
+/* ---- R7-3：本机浏览面板（LocalBrowser.tsx） ---- */
+
+.lb {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.lb-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  min-height: 30px;
+}
+.lb-crumbs {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lb-crumbs::-webkit-scrollbar {
+  display: none;
+}
+.lb-crumb-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.lb-sep {
+  color: var(--dim2);
+  font-size: 10px;
+  padding: 0 1px;
+}
+.lb-crumb {
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-size: 12px;
+  padding: 2px 3px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lb-crumb:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.lb-crumb-cur {
+  font-size: 12px;
+  color: var(--fg);
+  font-weight: 600;
+  padding: 2px 3px;
+  white-space: nowrap;
+}
+/* 根视图里「此电脑」是唯一一段 */
+.lb-bar > .lb-crumb-cur {
+  flex: 1;
+}
+.lb-tool {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.lb-tool-sp {
+  flex: 1;
+  min-width: 0;
+}
+.lb-tool-btn {
+  width: 22px;
+  height: 22px;
+}
+.lb-showall {
+  border: 1px solid var(--line);
+  background: var(--bg2);
+  color: var(--dim);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.lb-showall:hover {
+  color: var(--fg);
+}
+.lb-showall[aria-pressed='true'] {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.lb-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0 12px;
+}
+/*
+ * 分组小标题。R7 §4.1/§5.4 里规格写的是 `.lb-sec`，历史实现叫
+ * `.lb-group-title`；两个类名都保留 —— 前者是规格契约，后者是已落盘的
+ * E2E（`13-local-browser-ui.spec.ts`）正在用的选择器，删掉任何一个都会
+ * 让某一侧失效。
+ */
+.lb-sec,
+.lb-group-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--dim2);
+  letter-spacing: 0.4px;
+  padding: 10px 16px 4px;
+}
+/*
+ * R7 §5.4 步骤 4：本机浏览器的行项与文件树 `.tree-item` 视觉完全一致 ——
+ * 同样的 28px 行高、同样的 6px 圆角胶囊、同样的选中底色。
+ * 两个面板在同一个侧栏里切换，长得不一样会让人觉得是两套产品。
+ */
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  margin: 1px 6px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--dim);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lb-row:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.lb-row.on {
+  background: rgba(var(--sel), 0.12);
+  color: var(--fg);
+  font-weight: 500;
+}
+/* 「全部文件」模式下非 md 的条目：能看不能点，置灰 */
+.lb-row.file.raw {
+  color: var(--dim2);
+}
+.lb-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lb-meta {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  color: var(--dim2);
+  font-family: var(--font-mono);
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lb-add {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg2);
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  /* 只在悬停时露出来：常驻会和文件名抢视线 */
+  opacity: 0;
+}
+.lb-row:hover .lb-add,
+.lb-add:focus-visible {
+  opacity: 1;
+}
+.lb-add:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+/*
+ * 行首图标与行尾的「›」提示。
+ *
+ * `›` 不是装饰：`.lb-row.dir` 单击就进入下级，而「点目录名会跳进去」
+ * 这件事在视觉上必须有个便宜的信号。用 11px 的 chevron 而不是实心三角，
+ * 是为了和文件树 `.tree-arrow` 保持同一套图形语言。
+ */
+.lb-ico {
+  color: var(--dim2);
+}
+.lb-row:hover .lb-ico {
+  color: var(--dim);
+}
+.lb-arrow {
+  flex: 0 0 auto;
+  color: var(--dim2);
+  opacity: 0.7;
+}
+.lb-row:hover .lb-arrow {
+  opacity: 1;
+}
+/*
+ * 「输入路径」框。和面包屑共用一行，所以高度要压到和按钮一样（22px），
+ * 否则 `.lb-bar` 会被撑高、下边框错位。
+ */
+.lb-path-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--blue);
+  border-radius: 4px;
+  background: var(--bg2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11.5px;
+  font-family: var(--font-mono);
+  outline: none;
+}
+.lb-path-btn {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+.lb-empty,
+.lb-error {
+  padding: 14px 12px;
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.7;
+}
+.lb-error {
+  color: var(--red);
+}
+.lb-note {
+  margin: 6px 10px;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: var(--amber);
+  background: rgba(210, 153, 34, 0.1);
+  border-radius: 5px;
+}
+
+.side-foot {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--line);
+  padding: 7px 14px;
+  font-size: 11px;
+  color: var(--dim2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------- 最近列表 ---------------- */
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 14px;
+  font-size: 12.5px;
+  color: var(--dim);
+  cursor: pointer;
+  border-left: 2px solid transparent;
+}
+.recent-item:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.recent-icon {
+  flex: 0 0 auto;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.recent-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* P1-2：最近记录的阅读进度（百分比 / 已读完 ✓）。
+   固定在名字右边，避免长文件名把进度挤掉。 */
+.recent-pct {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim2);
+  padding: 0 2px;
+}
+.recent-pct.read {
+  color: var(--green, #3fb950);
+  font-size: 11px;
+}
+/* P1-2：路径已经不存在（文件被删/改名、目录被移除）→ 置灰 + 不可点。
+   留着是为了让用户还能看到「它曾经在这儿」并从最近里删掉。 */
+.recent-item.gone {
+  opacity: 0.45;
+  cursor: default;
+}
+.recent-item.gone .recent-name {
+  text-decoration: line-through;
+}
+.recent-item.gone:hover {
+  background: transparent;
+  color: var(--dim);
+}
+.recent-act {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--dim2);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  opacity: 0;
+  transition: 0.12s;
+}
+.recent-item:hover .recent-act {
+  opacity: 1;
+}
+.recent-act:hover {
+  color: var(--blue);
+  background: var(--bg5);
+}
+
+/* ---------------- 搜索面板 ---------------- */
+
+.search-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.sp-top {
+  flex: 0 0 auto;
+  padding: 8px 10px 6px;
+}
+.sp-input-wrap {
+  margin-bottom: 6px;
+}
+.sp-input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.sp-input:focus {
+  border-color: var(--blue);
+}
+.sp-opts {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.sp-select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--dim);
+  font: inherit;
+  font-size: 11.5px;
+  outline: none;
+}
+.sp-toggle {
+  flex: 0 0 auto;
+  min-width: 28px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: 0.12s;
+}
+.sp-toggle:hover {
+  color: var(--fg);
+}
+.sp-toggle.on {
+  background: rgba(var(--sel), 0.18);
+  border-color: var(--blue);
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.sp-meta {
+  flex: 0 0 auto;
+  padding: 0 12px 7px;
+  font-size: 11.5px;
+  color: var(--dim2);
+}
+.sp-meta b {
+  color: var(--amber);
+}
+
+.sp-results {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 20px;
+}
+
+.sp-file {
+  margin-bottom: 8px;
+}
+.sp-file-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg3);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  font-size: 12px;
+}
+.sp-file-head:hover {
+  background: var(--bg4);
+}
+.sp-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--fg2);
+}
+.sp-file-count {
+  flex: 0 0 auto;
+  background: rgba(var(--sel), 0.18);
+  color: var(--blue);
+  border-radius: 9px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.sp-hit {
+  display: flex;
+  gap: 8px;
+  padding: 5px 10px 5px 12px;
+  cursor: pointer;
+  font-size: 11.8px;
+  line-height: 1.55;
+  color: var(--dim);
+}
+.sp-hit:hover {
+  background: var(--bg4);
+  color: var(--fg2);
+}
+.sp-hit-line {
+  flex: 0 0 30px;
+  text-align: right;
+  color: var(--dim2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+.sp-hit-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sp-hit-more {
+  padding: 4px 12px;
+  font-size: 11px;
+  color: var(--dim2);
+  font-style: italic;
+}
+
+mark.hit {
+  background: rgba(210, 153, 34, 0.34);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+mark.hit.current {
+  background: var(--amber);
+  color: #000;
+  font-weight: 700;
+}
+
+/* ---------------- 快速打开（Ctrl+P）---------------- */
+
+.qo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  justify-content: center;
+  padding-top: 12vh;
+}
+.qo-box {
+  width: min(680px, 92vw);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: tin 0.14s ease;
+}
+.qo-input {
+  flex: 0 0 auto;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg3);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  padding: 14px 18px;
+  outline: none;
+}
+.qo-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+.qo-empty {
+  padding: 26px;
+  text-align: center;
+  color: var(--dim2);
+  font-size: 13px;
+}
+.qo-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 18px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--fg2);
+}
+.qo-item.on {
+  background: rgba(var(--sel), 0.15);
+  color: var(--fg);
+}
+.qo-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.qo-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--dim2);
+  font-family: var(--font-mono);
+  text-align: right;
+}
+.qo-foot {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--bg3);
+  font-size: 11px;
+  color: var(--dim2);
+}
+.qo-foot kbd {
+  margin: 0 2px;
+}
+
+/* F17 第二段：正文命中（P1-7）。
+   .qo-hit 行比文件名行多一个行号、少一点节名权重——
+   命中片段才是用户要扫的，行号和路径都退到两侧。 */
+.qo-section {
+  padding: 7px 18px 5px;
+  font-size: 11px;
+  color: var(--dim2);
+  font-family: var(--font-mono);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg3);
+}
+/* R16-4：`Ctrl+P` 输 `@` 之后的标题行。
+   层级靠 paddingLeft 缩进（在 TSX 里按 h.level 内联算），这里只管
+   左侧那个 `H2` 标记与间距。用 --dim2 而不是彩色：这是导航项，不是状态。 */
+.qo-heading {
+  align-items: baseline;
+  gap: 8px;
+}
+.qo-heading-lv {
+  flex: 0 0 auto;
+  min-width: 20px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim2);
+}
+.qo-hit {
+  align-items: center;
+  gap: 9px;
+}
+.qo-hit-line {
+  flex: 0 0 auto;
+  min-width: 34px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim2);
+  font-variant-numeric: tabular-nums;
+}
+.qo-hit-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg);
+}
+.qo-hit .qo-dir {
+  flex: 0 1 34%;
+}
+
+/*
+ * R15-U3：正文顶部轻面包屑。
+ *
+ * 三条设计约束（都是为了「不抢正文的视觉焦点」）：
+ *  1. 26px 高、12px、`--dim` 低对比度 —— 它是一条导航辅助线，不是标题；
+ *  2. 目录段是按钮，但**没有底色**，只在 hover 时透出一点 `--bg4`；
+ *  3. 文件名段不可点，因为点它没有任何合理动作。
+ *
+ * 面包屑必须能换行（长路径比侧栏还宽），但不能撑高：用 `overflow: hidden`
+ * 加 `text-overflow` 在小屏上直接省略。
+ */
+.doc-crumb-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line2);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: none;
+}
+.doc-crumb {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
+}
+.doc-crumb-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+.doc-crumb-sep {
+  padding: 0 3px;
+  color: var(--dim2);
+}
+.doc-crumb-btn {
+  max-width: 200px;
+  padding: 1px 5px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background 0.1s, color 0.1s;
+}
+.doc-crumb-btn:hover,
+.doc-crumb-btn.on {
+  color: var(--fg);
+  background: var(--bg4);
+}
+.doc-crumb-btn:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+.doc-crumb-file {
+  padding: 1px 4px;
+  color: var(--fg2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* `.md` 后缀比主干淡一档：它只是提醒「这是个 Markdown」，不需要读 */
+.doc-crumb-ext {
+  color: var(--dim2);
+}
+
+/*
+ * 面包屑下拉：按 Esc / 点外面关闭，且必须进覆盖层栈（否则 Esc 会穿透
+ * 去退专注模式）。绝对定位挂在 `.doc-crumb-wrap` 上。
+ */
+.doc-crumb-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 8px;
+  z-index: 55;
+  min-width: 190px;
+  max-width: 360px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg2);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 28%);
+  animation: doc-crumb-in 0.1s ease-out;
+}
+@keyframes doc-crumb-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.doc-crumb-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--fg2);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s, color 0.1s;
+}
+.doc-crumb-item:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+.doc-crumb-item:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: -1px;
+}
+.doc-crumb-item.on {
+  color: var(--blue);
+}
+.doc-crumb-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-crumb-empty {
+  padding: 8px 10px;
+  color: var(--dim2);
+  font-size: 12px;
+}
+
+/* ============================ R15-F2：左右双栏并排阅读 ============================ */
+
+/*
+ * 分栏容器。
+ *
+ * `min-height: 0` 是关键：`.shell__main` 是 `display: flex; flex-direction: column`，
+ * 行方向的分栏容器作为它的 flex 子项，默认 `min-height: auto` 会让内容把容器
+ * 撑得超过父高度，于是两栏各自的 `.doc-scroll` 拿不到可滚动的固定高度，
+ * 页面变成整条长滚动（右栏滚到底会带着左栏一起走）。
+ */
+.split-row {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/*
+ * 左栏（主阅读区）。
+ *
+ * `min-width: 0` 是 flex 布局的经典陷阱：flex 项默认 `min-width: auto`，
+ * 内容里一张宽表格就足以把它顶到超出设定的百分比宽度，右栏被挤成 0 宽。
+ * `display: flex; flex-direction: column` 让主栏内部的「面包屑 / 提示条 /
+ * 正文 / 查找条」还是原来那套纵向排布，一行都没变。
+ */
+.split-main {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/*
+ * 中轴拖拽条。
+ *
+ * 5px 宽、`cursor: col-resize`、`touch-action: none`（触摸屏上不接管手势就
+ * 拖不动）。hover / focus 变蓝给「可以拖」的反馈。`flex: 0 0 5px` 让它
+ * 不参与剩余空间分配 —— 两栏各按百分比分完之后，这 5px 是额外的。
+ */
+.split-resizer {
+  flex: 0 0 5px;
+  cursor: col-resize;
+  background: var(--line);
+  touch-action: none;
+  transition: background 0.12s;
+}
+
+.split-resizer:hover,
+.split-resizer:focus-visible {
+  background: var(--blue);
+  outline: none;
+}
+
+/* 拖拽期间全局禁选中 + 保持手型光标（指针划出 5px 宽条时也不变） */
+body.split-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+/*
+ * 右栏（对照栏）。
+ *
+ * `flex: 0 0 auto` + 内联 `width`：宽度由 store 的 ratio 直接写死在 style 上，
+ * 这样拖拽时只需改一个数字、不需要 CSS 变量中转。
+ */
+.split-pane {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line2);
+  background: var(--bg);
+}
+
+/*
+ * 对照栏顶部条：文件名 + 两个按钮。
+ *
+ * 高 26px 与面包屑那条对齐 —— 两栏顶部横条一样高时，左右正文的起始基线
+ * 才在同一水平线上，对照着读不会「一边高一边低」。
+ */
+.split-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--line2);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--dim);
+  user-select: none;
+}
+
+.split-name {
+  color: var(--fg2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.split-spacer {
+  flex: 1 1 auto;
+}
+
+.split-act {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  font-size: 11px;
+}
+
+/*
+ * 同步滚动按钮的「已开」态。
+ *
+ * 仓库里 `mini-btn` 从没定义过 `.on`（翻了一圈只有 `.icon-btn.on`
+ * 和 `.side-filter-pill.on`），这里补一条最小实现：只换字色与底色，
+ * 不动 border/padding —— 按钮宽度一变，旁边两颗会跟着抖。
+ */
+.split-act.on {
+  color: var(--blue);
+  background: var(--bg3);
+}
+
+/*
+ * 对照栏里的正文滚动区。
+ *
+ * 隔离铁律 ① 让它没有 `id="doc-scroll"`，但滚动样式必须与主栏完全一致，
+ * 否则两栏的字号/行宽/滚动条观感会不一样，对照阅读时非常难受。
+ * 这里只补 `.doc-scroll` 在副栏缺失的那点差异 —— 它本身已经带上了
+ * `.doc-scroll` 类，所以只需要处理宽度：副栏比主栏窄，正文内容宽度
+ * 要跟着收，不能让 `--content-width` 把文字挤出可视区。
+ */
+.split-scroll .doc {
+  max-width: 100%;
+}
+
+/* 副栏宽度很小时（用户拖到 0.7）隐藏代码块的行号槽，正文优先 */
+@media (max-width: 1100px) {
+  .split-scroll .gut {
+    display: none;
+  }
+}
+/* R15-F3：面包屑末端的收藏按钮。`margin-left: auto` 把它推到最右，
+ * 中间的 `.doc-crumb-spacer` 只是兜底（导航本身就是 flex 容器）。 */
+.doc-crumb-spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.doc-crumb-star {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim2);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+
+.doc-crumb-star:hover,
+.doc-crumb-star:focus-visible {
+  background: var(--bg4);
+  color: var(--fg);
+  outline: none;
+}
+
+/* 已收藏用 amber —— 与批注高亮同一色系，看惯了就认得 */
+.doc-crumb-star.on {
+  color: var(--amber);
+}
+
+/* ============================ R15-F3：侧栏筛选胶囊 ============================ */
+
+/*
+ * 胶囊组：紧贴过滤框下面一行。
+ *
+ * 用 `role="group"` + `aria-pressed` 而不是 tablist：它们是「可以多选一、
+ * 也可以全不选（= 全部）」的开关组，不是互斥页面切换。读屏软件对 tablist
+ * 会念「标签页 1/4」，语义不对。
+ */
+.side-filter {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 6px;
+}
+
+.side-filter-pill {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 1.7;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+
+.side-filter-pill:hover,
+.side-filter-pill:focus-visible {
+  color: var(--fg);
+  border-color: var(--dim2);
+  outline: none;
+}
+
+/* 选中态：底色由 `--sel`（rgba 分量）+ 透明叠加，边框跟着变蓝 */
+.side-filter-pill.on {
+  color: var(--fg);
+  background: rgba(var(--sel), 0.16);
+  border-color: rgba(var(--sel), 0.55);
+}
+
+/* 收藏角标：和批注数/已读角标同一套紧凑尺寸，只是没有数字 */
+.tree-badge.star {
+  display: inline-flex;
+  align-items: center;
+  color: var(--amber);
+  padding: 0 2px;
+}

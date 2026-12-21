@@ -1,0 +1,927 @@
+/**
+ * M8 样式：N04 扩展语法 + N10 反向链接 + N11 禅模式补充。
+ *
+ * 命名统一 `m8-` 前缀，避免和 m1/m3/m4/m5/m7 的规则打架。
+ *
+ * 注意：正文容器是 `.doc`（见 `Reader.tsx`），主题挂在 `html[data-theme]` 上。
+ * 这两点搞错的话样式会静默全失效——之前就踩过。
+ */
+
+/* ============================== N04 · ==高亮== ============================== */
+
+.doc mark.hl {
+  background: rgba(255, 213, 79, 0.42);
+  color: inherit;
+  padding: 0.05em 0.18em;
+  border-radius: 3px;
+  /* 高亮不该改变行高，否则整篇文稿会「跳」一下 */
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+html[data-theme='light'] .doc mark.hl {
+  background: rgba(255, 214, 0, 0.42);
+}
+
+html[data-theme='sepia'] .doc mark.hl {
+  background: rgba(214, 168, 62, 0.38);
+}
+
+/* 深色下黄底黑字反差过大，压暗一点 */
+html[data-theme='dark'] .doc mark.hl {
+  background: rgba(255, 208, 64, 0.26);
+  color: #ffe9a8;
+}
+
+/* ============================== N04 · [[wiki 链接]] ============================== */
+
+.doc a.wikilink {
+  color: var(--blue);
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+  padding-bottom: 1px;
+  cursor: pointer;
+}
+
+.doc a.wikilink::before {
+  content: '⟨';
+  opacity: 0.45;
+  margin-right: 1px;
+}
+
+.doc a.wikilink::after {
+  content: '⟩';
+  opacity: 0.45;
+  margin-left: 1px;
+}
+
+.doc a.wikilink:hover {
+  background: rgba(74, 158, 255, 0.12);
+  border-bottom-style: solid;
+}
+
+/* 目标文件不存在时给出提示（由 resolveWikiLinks 加 .missing） */
+.doc a.wikilink.missing {
+  color: var(--dim);
+  border-bottom-style: dotted;
+  cursor: help;
+}
+
+.doc a.wikilink.missing::after {
+  content: '⟩?';
+}
+
+/* ============================== N04 · KaTeX ============================== */
+
+/* 公式容器：行内不换行、块级居中可横向滚动（长公式不撑破版面） */
+.doc .math-inline {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+}
+
+.doc .math-block {
+  display: block;
+  margin: 0.9em 0;
+  padding: 0.2em 0;
+  text-align: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* 加载中占位：避免公式位突然撑高导致滚动跳动 */
+.doc .math-loading {
+  color: var(--dim);
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+/* 渲染失败时显示原始 TeX，至少可读 */
+.doc .math-error {
+  font-family: var(--font-mono);
+  color: #e06c6c;
+  font-size: 0.9em;
+  padding: 0 0.3em;
+  background: rgba(224, 108, 108, 0.1);
+  border-radius: 3px;
+}
+
+/* 深色主题下 KaTeX 默认黑色，需要反色 */
+html[data-theme='dark'] .katex {
+  color: #e6e6e6;
+}
+
+html[data-theme='sepia'] .katex {
+  color: #4a3f30;
+}
+
+/* KaTeX 字号跟随正文，避免混排时大小不一 */
+.doc .katex {
+  font-size: 1.02em;
+}
+
+.doc .math-block .katex {
+  font-size: 1.12em;
+}
+
+/* ============================== N04 · front-matter 元信息卡片 ============================== */
+
+.doc .fm-card {
+  margin: 0 0 1.4em;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+  font-size: 0.9em;
+  overflow: hidden;
+}
+
+.doc .fm-sum {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.5em 0.8em;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.doc .fm-sum::-webkit-details-marker {
+  display: none;
+}
+
+/* 用自绘箭头替代默认三角，和主题色统一 */
+.doc .fm-sum::before {
+  content: '▸';
+  font-size: 0.85em;
+  opacity: 0.6;
+  transition: transform 0.15s ease;
+}
+
+.doc .fm-card[open] .fm-sum::before {
+  transform: rotate(90deg);
+}
+
+.doc .fm-badge {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.doc .fm-hint {
+  color: var(--dim);
+  font-size: 0.88em;
+}
+
+.doc .fm-body {
+  padding: 0.15em 0.8em 0.7em;
+  border-top: 1px solid var(--line);
+}
+
+.doc .fm-row {
+  display: flex;
+  gap: 0.7em;
+  padding: 0.22em 0;
+  line-height: 1.55;
+}
+
+.doc .fm-key {
+  flex: 0 0 7.5em;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
+}
+
+.doc .fm-val {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * R11-P2：标签芯片。
+ *
+ * 两个位置用到它：
+ *  1. 摘要行右侧（`.fm-sum-tags`）—— 最多 4 枚 + `+N`，一眼看出这篇讲什么；
+ *  2. 展开态的数组字段（`.fm-tags`）—— 完整列表。
+ *
+ * 刻意做得极简：只有底色和一个 `#` 前缀，没有描边也没有彩色。彩色标签在
+ * 深色/浅色/护眼三套主题里要各调一次色，收益远不如「一排灰底小胶囊」。
+ */
+.doc .fm-tag {
+  display: inline-block;
+  padding: 0.05em 0.42em;
+  border-radius: 4px;
+  background: var(--bg4);
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.doc .fm-sum-tags {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-left: auto;
+  overflow: hidden;
+}
+
+.doc .fm-tag--more {
+  color: var(--dim2);
+}
+
+.doc .fm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28em;
+}
+
+/* ============================== N10 · 反向链接面板 ============================== */
+
+.m8-backlinks {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/*
+ * R7 §5.4 步骤 5：四大右栏头部统一。
+ * 之前大纲头部是 36px 带大写字母间距、批注头部是无定高带 padding、
+ * 反链头部又是 em 单位的 padding —— 三个面板切换时标题会跳一两个像素，
+ * 看起来像「换了套 UI」。统一成 42px / 12px / 600 / --fg2 / 无大写。
+ */
+.m8-bl-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 10px 0 14px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--fg2);
+  border-bottom: 1px solid var(--line2);
+}
+
+.m8-bl-count {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--dim);
+  font-size: 0.9em;
+}
+
+.m8-bl-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 0.3em 0;
+  border: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.m8-bl-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.42em 0.75em;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.45;
+  border-left: 2px solid transparent;
+}
+
+.m8-bl-item:hover {
+  background: rgba(128, 128, 128, 0.1);
+}
+
+.m8-bl-item.active {
+  border-left-color: var(--blue);
+  background: rgba(74, 158, 255, 0.1);
+}
+
+.m8-bl-name {
+  display: block;
+  /* R7 §5.4 步骤 5：反链条目的标题之前完全贴边 —— 它自己没有 padding，
+     而父级 .m8-bl-item 的 padding 只给了上下文文本。这里补上。 */
+  padding: 8px 12px 2px;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.m8-bl-ctx {
+  display: -webkit-box;
+  margin-top: 0.15em;
+  font-size: 0.8em;
+  color: var(--dim);
+  line-height: 1.4;
+  /* 上下文只显示两行，避免面板被长段落撑爆 */
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.m8-bl-kind {
+  display: inline-block;
+  margin-left: 0.35em;
+  padding: 0 0.32em;
+  border-radius: 3px;
+  font-size: 0.72em;
+  background: rgba(128, 128, 128, 0.18);
+  color: var(--dim);
+  vertical-align: middle;
+}
+
+.m8-bl-empty {
+  padding: 1.1em 0.9em;
+  color: var(--dim);
+  font-size: 0.88em;
+  line-height: 1.6;
+}
+
+/* ============================== N11 · 禅模式补充 ============================== */
+
+/* 禅模式下隐藏所有次要装饰，让正文占满 */
+body.zen-mode .m8-hide-in-zen {
+  display: none !important;
+}
+
+body.zen-mode .doc .fm-card {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+body.zen-mode .doc .fm-card:hover {
+  opacity: 1;
+}
+
+/* 禅模式下正文稍微放宽，减少频繁换行 */
+body.zen-mode .doc {
+  max-width: min(80ch, 92vw);
+  margin-inline: auto;
+}
+
+/* ============================== P1-3 · 禅模式退出提示条 ============================== */
+
+/*
+ * 禅模式把顶栏/侧栏/状态栏全藏了，用户很容易「进去了出不来」。
+ * 这条提示只在禅模式显示（`.zen-hint` 默认 display:none），
+ * 上面写清退出方式，并且本身就是个按钮，点一下直接退。
+ */
+/*
+ * 提示条是 `.shell` 的**兄弟节点**（渲染在 `.shell` 外面，
+ * 这样它不会被 shell 的布局裁掉）。所以这里不能用 `.shell.zen .zen-hint`
+ * ——那要求它是 shell 的后代，选择器永远不成立，提示条会一直是 display:none。
+ * 改挂到 `body.zen-mode`（`applyTheme.ts::applyUiToDom` 会同步这个 class）。
+ */
+.zen-hint {
+  display: none;
+}
+
+body.zen-mode .zen-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--bg3);
+  border: 1px solid var(--line, #34373d);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+  color: var(--dim, #9aa0a8);
+  font-size: 12.5px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.18s ease;
+}
+
+body.zen-mode .zen-hint:hover {
+  opacity: 1;
+}
+
+.zen-hint kbd {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  padding: 1px 5px;
+  border: 1px solid var(--line, #3a3d44);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg, #1a1c20);
+  color: var(--fg);
+}
+
+/* ============================== P1-3 · 顶栏「更多」菜单 ============================== */
+
+.more-wrap {
+  position: relative;
+}
+
+.more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 130;
+  min-width: 200px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--bg3);
+  border: 1px solid var(--line, #3a3d44);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 42%);
+}
+
+.more-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-menu button:hover:not(:disabled) {
+  background: var(--bg4);
+}
+
+.more-menu button:disabled {
+  color: var(--dim2, #6b7178);
+  cursor: default;
+}
+
+.more-menu .more-keys {
+  margin-left: auto;
+  color: var(--dim2, #6b7178);
+  font-size: 11px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.more-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line, #34373d);
+}
+/*
+ * 「更多」菜单的透明背板：点任何空白处关菜单。
+ * 用固定定位铺满整个视口 —— 菜单本身 z-index 130，背板 129，
+ * 保证菜单可点、其它地方都会先打到背板上。
+ */
+.more-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 129;
+}
+
+/* ==========================================================================
+   P1-4：孤立批注提示条（架构 F23）
+   --------------------------------------------------------------------------
+   位置在阅读区顶部、`.doc-scroll` 之上，是 `.shell__main` 的 flex 子项：
+   它占一行高度，`.doc-scroll` 用 `flex: 1` 吃掉剩下的，
+   所以出现/消失都不会盖住正文，也不会引起滚动位置跳变。
+
+   配色只用主题变量（`--amber` 是提示色，`--bg3`/`--line` 跟随主题），
+   三套主题（dark/light/sepia）自动适配，不需要分别写 `html[data-theme]`。
+   没有用 `color-mix`：本仓库其它地方的半透明底都是
+   `rgba(var(--sel), …)` 这种写法，而 `--amber` 没有配套的 RGB 分量变量，
+   与其新增一个变量，不如直接拿现成的 `--bg3` + 琥珀色下边线做强调。
+   ========================================================================== */
+.ann-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--amber);
+  color: var(--fg2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ann-bar__icon {
+  flex: 0 0 auto;
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.ann-bar__text {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.ann-bar__text b {
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.ann-bar__dim {
+  color: var(--dim2);
+}
+
+/* 把两个按钮推到最右边 */
+.ann-bar__sp {
+  flex: 1 1 auto;
+}
+
+.ann-bar .mini-btn {
+  flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   第三轮审计 P0-3：解码丢字节的警告条
+   --------------------------------------------------------------------------
+   与 `.ann-bar` 同一套布局契约（`.shell__main` 的 flex 子项、占一行、
+   出现/消失不盖正文），但强调色换成 `--red` —— 这条讲的是
+   「你现在保存就会永久损坏这个文件」，比孤立批注严重一级。
+
+   正常的文档里它根本不渲染（`LossyBar` 自己返回 null），
+   所以不必担心常驻占位。
+   ========================================================================== */
+.lossy-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--red);
+  color: var(--fg2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.lossy-bar__icon {
+  flex: 0 0 auto;
+  color: var(--red);
+  font-size: 13px;
+}
+
+.lossy-bar__text {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.lossy-bar__text code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--code-bg);
+  color: var(--red);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.lossy-bar__dim {
+  color: var(--dim2);
+}
+
+.lossy-bar__sp {
+  flex: 1 1 auto;
+}
+
+.lossy-bar__hint {
+  flex: 0 0 auto;
+  color: var(--dim2);
+  font-size: 11.5px;
+}
+
+/* 窄屏下把建议那句话藏起来，只留「哪些字节坏了」的主句 */
+@media (max-width: 760px) {
+  .lossy-bar__hint {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   第十六轮 R16-5：未保存草稿恢复提示条
+   --------------------------------------------------------------------------
+   与 `.ann-bar` / `.lossy-bar` 同一套布局契约（`.shell__main` 的 flex 子项、
+   占一行、出现/消失不盖正文、不占滚动位置），强调色用 `--amber`：这不是
+   错误（用户没做错任何事，是崩溃/断电留下的），但也不是「随便看看」的信息。
+
+   位置在 `LossyBar` 之后、`Reader` 之上：数据安全的告警（丢字节）必须比
+   「有草稿可以恢复」更靠上，两者同时出现时先读严重的那条。
+
+   只在「有草稿且不在编辑态」时渲染，正常情况一条都不占。
+   ========================================================================== */
+.draft-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 14px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--amber);
+  color: var(--fg2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.draft-bar__icon {
+  flex: 0 0 auto;
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.draft-bar__msg {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* 「磁盘文件此后已被外部改动」这一句是风险提示，弱化但不能没有 */
+.draft-bar__dim {
+  color: var(--dim2);
+}
+
+.draft-bar__sp {
+  flex: 1 1 auto;
+}
+
+.draft-bar__acts {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.draft-bar .mini-btn {
+  flex: 0 0 auto;
+}
+
+/* ============================== P1-6 · 正文查找条（Ctrl+F） ============================== */
+
+/*
+ * 跟 .ann-bar 一样是 `.shell__main` 的 flex 子项：出现时占一行，
+ * 消失时 `.doc-scroll` 自动补上那块高度。不盖住正文、不浮动，
+ * 所以打开/关闭都不会让阅读位置跳。
+ *
+ * 高亮走 CSS Custom Highlight API（`::highlight(md-find)`），
+ * 不往正文里插 <mark> —— 正文节点同时被批注高亮、标题锚点、
+ * 滚动记忆引用着，多插一层就得原样拆回来，拆漏一个就把文档改坏。
+ */
+.find-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--line);
+  color: var(--fg2);
+  font-size: 12.5px;
+}
+
+.find-bar__icon {
+  flex: 0 0 auto;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.find-bar__input {
+  flex: 0 1 300px;
+  min-width: 90px;
+  height: 24px;
+  padding: 0 8px;
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.find-bar__input:focus {
+  border-color: var(--blue);
+}
+
+.find-bar__status {
+  flex: 0 0 auto;
+  min-width: 62px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim2);
+}
+
+.find-bar__status.is-empty {
+  color: var(--amber);
+}
+
+.find-bar__status.is-error {
+  color: var(--red);
+  /* 正则写错时错误信息可能很长，别把整条撑爆 */
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.find-bar__opt,
+.find-bar__nav,
+.find-bar__close {
+  flex: 0 0 auto;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.find-bar__opt:hover,
+.find-bar__nav:hover,
+.find-bar__close:hover {
+  background: var(--bg4);
+  color: var(--fg);
+}
+
+.find-bar__opt.is-on {
+  background: rgb(88 166 255 / 16%);
+  border-color: rgb(88 166 255 / 45%);
+  color: var(--blue);
+}
+
+.find-bar__nav:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.find-bar__nav:disabled:hover {
+  background: transparent;
+  color: var(--dim);
+}
+
+.find-bar__close {
+  font-size: 15px;
+}
+
+.find-bar__sp {
+  flex: 1 1 auto;
+}
+
+/* 全部命中：淡淡一层底 */
+::highlight(md-find) {
+  background-color: rgb(255 196 0 / 34%);
+  color: inherit;
+}
+
+/* 当前这一处：更实、再加下划线，扫一眼就能找到 */
+::highlight(md-find-active) {
+  background-color: rgb(255 150 0 / 62%);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--red);
+}
+
+/* ============================== P1-6 · GitHub Alerts ============================== */
+
+/*
+ * 五类提示块。基准是 GitHub 的配色：左侧一条 3px 实线 + 极淡底色，
+ * 标题行一个小三角图标 + 中文标题。
+ *
+ * 颜色不走 CSS 变量：主题里只给了一个 --blue/--amber 之类的主色，
+ * 而提示块需要「同色系的淡底 + 深字」，用 var() 拼不出来（也没有 RGB
+ * 分量变量可以套 rgb() / color-mix）。所以这里像 m5.css 的 diff 配色一样，
+ * 直接按主题写死 rgba，三套主题各来一份。
+ */
+
+.doc .alert {
+  margin: 14px 0;
+  border-left: 3px solid var(--dim2);
+  border-radius: 0 6px 6px 0;
+  padding: 9px 14px 9px 13px;
+  background: var(--bg3);
+}
+
+.doc .alert > .alert-body > :first-child {
+  margin-top: 0;
+}
+
+.doc .alert > .alert-body > :last-child {
+  margin-bottom: 0;
+}
+
+.doc .alert-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .2px;
+}
+
+/*
+ * R11-P9：可折叠 Callout。
+ *
+ * `<summary>` 复用了 `.alert-head` 这个类名，所以上面那套排版直接继承 ——
+ * 但浏览器给 `<summary>` 的默认三角和 `display: list-item` 必须清掉，
+ * 否则会出现「一个 CSS 三角 + 一个浏览器三角」的双重标记。
+ * 折叠箭头放在最右（`margin-left: auto`），不跟左侧的类别三角挤在一起。
+ */
+.doc summary.alert-head {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.doc summary.alert-head::-webkit-details-marker {
+  display: none;
+}
+.doc summary.alert-head::after {
+  content: '▾';
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.65;
+  transition: transform 0.15s ease;
+}
+.doc .alert-fold:not([open]) > summary.alert-head::after {
+  transform: rotate(-90deg);
+}
+.doc .alert-fold > summary.alert-head {
+  margin-bottom: 0;
+}
+.doc .alert-fold[open] > summary.alert-head {
+  margin-bottom: 5px;
+}
+
+.doc .alert-ico {
+  flex: 0 0 auto;
+  width: 0;
+  height: 0;
+  /* 纯 CSS 画的小三角，避免为五类提示引一套图标字体 */
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-top: 7px solid currentColor;
+  transform: translateY(1px);
+}
+
+.doc .alert-body {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.doc .alert-body p {
+  margin: 6px 0;
+}
+
+/* —— 每一类的强调色 —— */
+.doc .alert-note { border-left-color: var(--blue); }
+.doc .alert-note .alert-head { color: var(--blue); }
+.doc .alert-tip { border-left-color: var(--green); }
+.doc .alert-tip .alert-head { color: var(--green); }
+.doc .alert-important { border-left-color: var(--purple); }
+.doc .alert-important .alert-head { color: var(--purple); }
+.doc .alert-warning { border-left-color: var(--amber); }
+.doc .alert-warning .alert-head { color: var(--amber); }
+.doc .alert-caution { border-left-color: var(--red); }
+.doc .alert-caution .alert-head { color: var(--red); }
+
+/* —— 底色按主题微调（浅色主题下 var(--bg3) 太接近正文白，加深一点） —— */
+html[data-theme='light'] .doc .alert { background: #f6f8fa; }
+html[data-theme='light'] .doc .alert-note { background: #ddf4ff; }
+html[data-theme='light'] .doc .alert-tip { background: #dafbe1; }
+html[data-theme='light'] .doc .alert-important { background: #fbefff; }
+html[data-theme='light'] .doc .alert-warning { background: #fff8c5; }
+html[data-theme='light'] .doc .alert-caution { background: #ffebe9; }
+
+html[data-theme='sepia'] .doc .alert { background: #efe7d6; }
+html[data-theme='sepia'] .doc .alert-note { background: #e4ecf3; }
+html[data-theme='sepia'] .doc .alert-tip { background: #e6eede; }
+html[data-theme='sepia'] .doc .alert-important { background: #ece5f0; }
+html[data-theme='sepia'] .doc .alert-warning { background: #f3eacf; }
+html[data-theme='sepia'] .doc .alert-caution { background: #f3e1da; }
+
+html[data-theme='dark'] .doc .alert { background: #161b22; }
+html[data-theme='dark'] .doc .alert-note { background: rgba(56, 139, 253, 0.1); }
+html[data-theme='dark'] .doc .alert-tip { background: rgba(63, 185, 80, 0.1); }
+html[data-theme='dark'] .doc .alert-important { background: rgba(188, 140, 255, 0.1); }
+html[data-theme='dark'] .doc .alert-warning { background: rgba(210, 153, 34, 0.1); }
+html[data-theme='dark'] .doc .alert-caution { background: rgba(248, 81, 73, 0.1); }
+
+/* 导出成 PDF / 打印时不想要淡底色被打印机吃掉，强制白底黑框 */
+@media print {
+  .doc .alert {
+    background: #fff !important;
+    border: 1px solid #ccc;
+    border-left: 3px solid #666;
+  }
+}

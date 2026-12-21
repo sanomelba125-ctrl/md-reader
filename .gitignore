@@ -1,0 +1,57 @@
+# Rust
+src-tauri/target/
+target/
+
+# Node
+node_modules/
+dist/
+*.local
+
+# Tauri
+src-tauri/gen/schemas/
+
+# 测试与报告
+test-results/
+playwright-report/
+coverage/
+.tauri-dev.log
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# 系统
+Thumbs.db
+.DS_Store
+dev.log
+cargo-test.log
+*.log
+
+# 临时提交信息文件
+.cm
+.commitmsg
+
+# packaging output
+dist-portable/
+
+*.err
+*.out
+
+.cm*
+
+# playwright dedicated build output (never mixes with production dist/)
+dist-e2e/
+
+# local gate logs / scratch output (never commit)
+.gate/
+.g*.txt
+.probe*
+
+
+# android build output (v3.2)
+dist-android/
+
+# mobile screenshot review artifacts (regenerated every round, never commit)
+artifacts/mobile-screenshots/
+.f*.txt

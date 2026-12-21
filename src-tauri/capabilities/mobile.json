@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "Android / iOS 的最小权限集：文件访问依旧只走自定义命令（ScopeGuard + asset 白名单双闸门），因此不需要任何 fs 插件权限；只额外放行系统对话框插件（选文件夹/提示）。桌面专属窗口能力（拖拽、置顶、全屏、destroy）在移动端无意义，一律不授予",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-message",
+    "dialog:allow-confirm"
+  ]
+}

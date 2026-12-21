@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "主窗口的最小权限集：不开放通用 fs 插件，所有文件访问都走自定义命令（架构文档 §6）；也不给前端 opener 插件权限——打开外链/文件一律走 Rust 侧的 shell_open（P0-1），它在打开前会过 ScopeGuard 与危险扩展名二次确认。v3.2：显式限定 platforms 为桌面三平台，Android 走 capabilities/mobile.json",
+  "platforms": ["windows", "macOS", "linux"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-focus",
+    "core:window:allow-show",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-destroy",
+    "core:window:allow-set-theme",
+    "core:window:allow-set-always-on-top",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-message",
+    "dialog:allow-confirm"
+  ]
+}

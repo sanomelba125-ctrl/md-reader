@@ -1,0 +1,1062 @@
+/* ==========================================================================
+   MD 阅读器 v3 · 全局样式
+   配色走 CSS 变量（见 styles/themes.ts），由 applyTheme() 挂到 <html> 上。
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+}
+
+/* 关键：作者样式里的 display 会覆盖 UA 的 [hidden]{display:none} */
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  --fs: 15px;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC',
+    'Source Han Sans SC', 'Noto Sans CJK SC', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  --radius: 8px;
+
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='sepia'] {
+  color-scheme: light;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--fs);
+  line-height: 1.75;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 滚动条 */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 5px;
+  border: 2px solid var(--bg);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--dim2);
+}
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg4);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* 焦点可见（架构文档 §7 无障碍要求） */
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* ============================== 通用按钮 ============================== */
+
+.icon-btn {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 4px 7px;
+  line-height: 1.2;
+  transition:
+    background 0.12s,
+    color 0.12s,
+    border-color 0.12s;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.icon-btn:hover {
+  background: var(--bg4);
+  color: var(--fg);
+  border-color: var(--line);
+}
+.icon-btn.on {
+  background: rgba(var(--sel), 0.15);
+  color: var(--blue);
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mini-btn {
+  background: var(--bg4);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font: inherit;
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    border-color 0.12s,
+    background 0.12s;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mini-btn:hover {
+  color: var(--fg);
+  border-color: var(--blue);
+}
+.mini-btn.primary {
+  background: rgba(63, 185, 80, 0.16);
+  border-color: var(--green);
+  color: var(--green);
+  font-weight: 600;
+}
+.mini-btn.primary:hover {
+  background: rgba(63, 185, 80, 0.26);
+}
+.mini-btn.danger {
+  border-color: rgba(248, 81, 73, 0.55);
+  color: var(--red);
+}
+.mini-btn.danger:hover {
+  background: rgba(248, 81, 73, 0.16);
+  border-color: var(--red);
+}
+
+/* ============================== 布局骨架 ============================== */
+
+.shell {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  /* P1-7：拖拽手柄用绝对定位挂在 .shell 上，所以要立一个定位上下文 */
+  position: relative;
+}
+
+/* P1-7：宽度走变量，由 applyUiToDom 写到 <html> 上，拖拽时只改这一个值。
+   兜底值就是原来的硬编码 296px / 280px，所以没初始化时外观不变。 */
+.shell__side {
+  width: var(--side-w, 296px);
+  flex: 0 0 var(--side-w, 296px);
+  background: var(--bg2);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: margin-left 0.18s ease;
+}
+.shell__side.hide {
+  margin-left: calc(-1 * var(--side-w, 296px));
+}
+
+/* 拖拽手柄：绝对定位在面板边界上，宽 6px（只有 3px 落在面板外，
+   看起来像一条中线）。做成 .shell 的绝对定位子元素而不是面板的伪元素，
+   是为了不动 flex 结构 —— 侧栏/右栏的宽度、收起动画都还按原样走。 */
+.panel-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 6;
+  cursor: col-resize;
+  background: transparent;
+  transition: background 0.12s;
+}
+.panel-resizer:hover,
+.panel-resizer:active {
+  background: rgb(88 166 255 / 42%);
+}
+.panel-resizer--side {
+  left: calc(var(--side-w, 296px) - 3px);
+}
+.panel-resizer--side.off {
+  display: none;
+}
+.panel-resizer--right {
+  right: calc(var(--right-w, 280px) - 3px);
+}
+/* 拖拽时全局禁掉文本选择与过渡，否则鼠标一动就把正文选中一片，
+   而且 0.18s 的宽度过渡会让面板追不上指针。 */
+body.resizing-panel {
+  cursor: col-resize;
+  user-select: none;
+}
+body.resizing-panel .shell__side,
+body.resizing-panel .shell__right {
+  transition: none;
+}
+
+.shell__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ============================ 阅读进度细线 ============================ */
+
+/*
+ * R11-A1：顶栏正下方一条 2px 的进度线。
+ *
+ * 为什么用 `transform: scaleX()` 而不是 `width`：滚动时每帧都会更新这条线，
+ * width 走的是 layout + paint（整条顶栏重排），scaleX 只走合成层，
+ * 滚动 60fps 也不掉帧。`transform-origin: left center` 保证从左边长出来。
+ *
+ * 透明度 0.65 而不是纯色实心：这是一条「余光能看见就够了」的提示，
+ * 抢眼就等于在正文上方压了一道横杠。
+ */
+.read-progress {
+  flex: 0 0 auto;
+  height: 2px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.read-progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  opacity: 0.65;
+  transform-origin: left center;
+  /* 刚打开文档时线是 0 宽，避免首帧闪一条满线再缩回去 */
+  transition: transform 0.06s linear;
+}
+
+/* ============================ 回到顶部按钮 ============================ */
+
+/*
+ * R11-A1：滚过半屏才出现，32×32 圆角方块，右下角。
+ *
+ * 定位基准是 `.shell__main`（它有 `position: relative`），不是视口：
+ * 禅模式里侧栏与顶栏不占位，按视口定位会跑到侧栏原来的位置上去。
+ * `z-index: 8` 高于正文但低于窗格拖拽手柄（6）以外的一切浮层 ——
+ * 弹窗都在 100 以上，不会被挡住。
+ */
+.back-top-btn {
+  position: absolute;
+  right: 18px;
+  bottom: 46px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+  color: var(--dim);
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  animation: back-top-in 0.14s ease-out;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.back-top-btn:hover {
+  color: var(--fg);
+  border-color: var(--dim2);
+  background: var(--bg3);
+}
+
+.back-top-btn:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+
+@keyframes back-top-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+
+.shell__right {
+  width: 0;
+  flex: 0 0 0;
+  background: var(--bg2);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    width 0.18s,
+    flex-basis 0.18s;
+}
+.shell__right.open {
+  width: var(--right-w, 280px);
+  flex: 0 0 var(--right-w, 280px);
+}
+
+/* 禅模式：隐藏一切，只留正文 */
+.shell.zen .shell__side,
+.shell.zen .shell__right,
+.shell.zen .topbar,
+.shell.zen .statusbar,
+.shell.zen .tabbar,
+/* BUG-04：漏了拖拽手柄。它们是 6px 宽的 `col-resize` 条，虽然看不见，
+   但因为 `position` 参与布局，会一直悬在正文边缘上方吃掉鼠标事件 ——
+   在禅模式里划词、点链接、点大纲条目全都会被这层透明的东西截走。 */
+.shell.zen .panel-resizer {
+  display: none !important;
+}
+.shell.zen .shell__main {
+  max-width: 100%;
+}
+.shell.zen .stage {
+  padding-top: 40px;
+}
+
+/* ============================== 顶栏 ============================== */
+
+/*
+ * R7 §5.4 步骤 5：顶栏 48→42px，且底色从 --bg2 改成 --bg。
+ * 48px 加上 32px 标签栏一共 80px 的非正文高度，在 1600 高的屏上也是
+ * 一种浪费；而 --bg2 让顶栏比正文还深一档，看起来像「工具栏压在纸上」。
+ * 改成与正文同底色 + 一条 1px 线，顶栏就退到背景里去了。
+ */
+.topbar {
+  height: 42px;
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line2);
+  z-index: 20;
+}
+
+/*
+ * R11-S7：顶栏前置的后退/前进对。
+ *
+ * 只给「后退/前进」这一对收紧间距（gap 2px）与尺寸（22×22），因为它们是一个
+ * 语义单元；单独拆两个 `.icon-btn` 会让 8px 的通用间距把它们和面包屑推得太开，
+ * 看起来像三个不相关的按钮。禁用态压到 35% 不透明度而不是 opacity:0 ——
+ * 完全消失会让顶栏在历史为空时突然左移一下。
+ */
+.topbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.topbar__navbtn {
+  width: 22px;
+  height: 22px;
+  justify-content: center;
+}
+.topbar__navbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.topbar__navbtn:disabled:hover {
+  background: transparent;
+  color: var(--dim);
+}
+
+.topbar__crumbs {
+  font-size: 12.5px;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 60px;
+  flex: 1 1 auto;
+}
+.topbar__crumbs b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.topbar__crumbs .sep {
+  color: var(--dim2);
+  margin: 0 5px;
+}
+
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+/* ============================== 启动页 ============================== */
+
+.welcome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 40px;
+  overflow-y: auto;
+}
+
+/*
+ * R7 §5.2 / 去 AI 味：欢迎页的 logo 之前是「📚 名前缀 emoji + 绿色 span」，
+ * 是典型的模板首页。改成纯墨色标题，靠字号和字重说话。
+ */
+.welcome__logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 26px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--fg);
+}
+.welcome__logo span {
+  color: var(--dim);
+}
+.welcome__sub {
+  color: var(--dim);
+  font-size: 13.5px;
+  margin-bottom: 30px;
+  line-height: 1.7;
+}
+
+/* P2-1：欢迎页「继续阅读」卡片。放在两个大按钮之前 —— 用户回到
+   空白页最常见的念头是「我刚才读到哪」，先给他这一条。 */
+.welcome__continue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  max-width: 420px;
+  padding: 13px 18px;
+  margin-bottom: 22px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  /* R8-6：浅色主题下 `--bg3` 与 `--bg` 同为 #ffffff，卡片会整个融进白底 ——
+     只剩一圈 1px 边可以看。用 `--bg2` 才有一层可辨的灰。 */
+  background: var(--bg2);
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.welcome__continue:hover {
+  background: var(--bg4);
+  border-color: var(--dim2);
+}
+.welcome__continue-main {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  /* 同上：flex 子项默认 min-width:auto，不加这条它撑满内容宽度，内层 ellipsis 无从触发。 */
+  min-width: 0;
+  max-width: 100%;
+}
+.welcome__continue-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--green);
+  flex: 0 0 auto;
+}
+.welcome__continue-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* min-width: 0 是 flex 子项能被压缩的前提，缺了它 ellipsis 永远不触发。 */
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+}
+/*
+ * R9-5：超长文件名要显示省略号。
+ *
+ * `.welcome__continue-name` 用 `display: inline-flex` 是为了让图标与文件名同一行；
+ * 但 flex 容器的**直接文本**会被包成匿名 flex item，`text-overflow: ellipsis`
+ * 对它不生效 —— 名字长了会硬裁切，用户看不出「这里还有后半截」。所以文件名
+ * 单独放进 `.welcome__continue-file`，它成为真正的 flex item，再靠 `min-width: 0`
+ * + `overflow: hidden` 让 ellipsis 工作。
+ */
+.welcome__continue-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.welcome__continue-bar {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bg5);
+  overflow: hidden;
+}
+.welcome__continue-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--green);
+}
+.welcome__continue-pct {
+  font-size: 11px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.welcome__actions {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-bottom: 34px;
+}
+
+.big-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 190px;
+  padding: 16px 22px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  /* R8-6：同 `.welcome__continue` —— 浅色下 `--bg3` 等于底色，卡片没有边界。 */
+  background: var(--bg2);
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.big-btn:hover {
+  background: var(--bg4);
+  border-color: var(--dim2);
+}
+.big-btn__title {
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.big-btn__hint {
+  font-size: 11.8px;
+  color: var(--dim);
+}
+
+.welcome__keys {
+  font-size: 11.5px;
+  color: var(--dim2);
+  line-height: 2;
+}
+.welcome__keys kbd {
+  margin: 0 2px;
+}
+
+/*
+ * R7 BUG-09：这两组规则原本住在 `m1.css` 里 —— 那个文件是 M1 阶段的
+ * 「补丁表」，绝大多数选择器后来都被 `m3.css` 重写了一遍，只有这几条
+ * 欢迎页的「最近打开」样式还活着。删掉 `m1.css` 时把它们搬到这里，
+ * 因为它们本来就属于欢迎页（`src/App.tsx:2228`），不归侧栏管。
+ */
+
+.welcome__recent {
+  margin-top: 26px;
+  width: 100%;
+  max-width: 520px;
+}
+.welcome__recent-title {
+  font-size: 11px;
+  color: var(--dim2);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 8px;
+  text-align: left;
+}
+.recent-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+  font-size: 12.5px;
+  text-align: left;
+  transition: 0.12s;
+}
+.recent-row:hover {
+  background: var(--bg3);
+  border-color: var(--line);
+  color: var(--fg);
+}
+.recent-row__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--fg2);
+  flex: 0 0 auto;
+}
+.recent-row__path {
+  color: var(--dim2);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+/* ============================== 状态栏 ============================== */
+
+/*
+ * R7 §5.4 步骤 5：状态栏 25→26px。
+ * 这一像素是为了让 12.5px 的机读数字（`291 行 · 6,303 字`）上下各有
+ * 半像素的呼吸量 —— 25px 时行高 1.0 正好卡死，中文会被裁掉一点点下缘。
+ */
+.statusbar {
+  height: 26px;
+  flex: 0 0 26px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 13px;
+  background: var(--bg);
+  border-top: 1px solid var(--line2);
+  font-size: 11px;
+  color: var(--dim2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.statusbar__spacer {
+  flex: 1;
+}
+.statusbar__left {
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * R11-P7-FE：外部改动被自动刷新后的「已同步」微标。
+ *
+ * 放在状态栏右侧、字号组合的左边。刻意做得比进度百分比更淡：它是
+ * 「刚刚发生了一件你不用管的事」，不该抢注意力 —— 所以用 `--dim2` 而不是
+ * 绿色，也没有图标。闪 2.5 秒后由 state 定时清掉。
+ */
+.sb-synced {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--bg4);
+  color: var(--dim2);
+  font-size: 10.5px;
+  line-height: 16px;
+  animation: sb-synced-in 0.16s ease-out;
+  user-select: none;
+}
+@keyframes sb-synced-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * R7 §5.2：字号微调与快捷键从顶栏挪进状态栏。
+ * 26px 高的条放不下 `.icon-btn` 默认的 28×28 点击区，所以单独给一个
+ * 20×20 的紧凑尺寸 —— 但仍保留 `.icon-btn` 类名和原来的 aria-label，
+ * 免得依赖选择器的测试与无障碍工具找不到它们。
+ */
+.statusbar .sb-btn {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--dim);
+}
+.statusbar .sb-btn:hover {
+  color: var(--fg);
+  background: var(--bg4);
+}
+.sb-font {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+/* R11-S5：字号值从静态文字改成可点按钮（点一下回 15px）。
+   外观仍是一段小字，不能让它长得像按钮抢注意力，
+   但 hover 时给出可点的反馈，并保留键盘焦点环。 */
+.sb-fs-btn {
+  min-width: 30px;
+  padding: 1px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.sb-fs-btn:hover {
+  color: var(--fg);
+  background: var(--bg4);
+}
+.sb-fs-btn:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+.statusbar__sep {
+  width: 1px;
+  height: 11px;
+  background: var(--line);
+}
+
+/*
+ * R15-U5：状态栏分层减负。
+ *
+ * 起因：一行 26px 的状态栏原来挤着「行数 · 字数 · 时长 · 体积 · 编码 ·
+ * 换行 · 进度 · 字号 · 主题」，每一样都在喊，结果一样也没人读。现在左边
+ * 只留「字数 · 时长」两个高频读数，其余收进这颗按钮。
+ *
+ * 三层视觉权重：
+ *  1. `.statusbar__left`（--dim）最亮，它是主读数；
+ *  2. `.sb-meta-btn`（--dim2）更淡，是「需要时再看的细节」；
+ *  3. 追底按钮默认 0.55 透明度，hover 与 .on 才回到 1 —— 它是临时姿势，
+ *     平时不该和常驻读数抢注意力。
+ */
+.sb-meta-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.sb-meta-btn {
+  padding: 1px 5px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.sb-meta-btn:hover,
+.sb-meta-btn.on {
+  color: var(--fg);
+  background: var(--bg4);
+}
+.sb-meta-btn:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+}
+/* 气泡往上弹：状态栏在窗口最底部，往下弹会出屏 */
+.sb-meta-pop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 60;
+  min-width: 240px;
+  max-width: 460px;
+  padding: 9px 11px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 28%);
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: normal;
+  animation: sb-meta-in 0.12s ease-out;
+}
+@keyframes sb-meta-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sb-meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.sb-meta-k {
+  flex: 0 0 auto;
+  min-width: 58px;
+  color: var(--dim2);
+}
+.sb-meta-v {
+  color: var(--fg2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.sb-meta-path {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line2);
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.sb-meta-copy {
+  margin-top: 7px;
+}
+/* 追底按钮：临时的阅读姿势，平时降到半透明让位给常驻读数 */
+.statusbar .sb-btn[aria-label='追底模式'] {
+  opacity: 0.55;
+  transition: opacity 0.14s, background 0.12s, color 0.12s;
+}
+.statusbar .sb-btn[aria-label='追底模式']:hover,
+.statusbar .sb-btn[aria-label='追底模式']:focus-visible {
+  opacity: 1;
+}
+.statusbar .sb-btn[aria-label='追底模式'].on {
+  opacity: 1;
+  color: var(--blue);
+}
+/*
+ * R15-U5：主题名收短成「深色·自动」。「跟随系统（深色）」那种写法在
+ * 26px 高的小字里占掉小半条状态栏，而原因（为什么是深色）用户点一下
+ * 主题按钮就能看到。`.sb-theme-sys` 再淡一档，主读数仍是当前实际主题。
+ */
+.sb-theme {
+  color: var(--dim);
+  white-space: nowrap;
+}
+.sb-theme-sys {
+  color: var(--dim2);
+}
+
+/*
+ * 顶栏的分组竖线。三组：视图（主题）/ 面板（大纲·批注·反链）/
+ * 文档动作（编辑·历史·导出）。组间用 1px 的暗线断开，
+ * 比靠间距硬猜分组清楚得多。
+ */
+.topbar-div {
+  width: 1px;
+  height: 14px;
+  background: var(--line);
+  margin: 0 3px;
+  flex: 0 0 auto;
+}
+
+/*
+ * 矢量图标的默认对齐：跟着文字基线走，不参与 flex 拉伸。
+ *
+ * 必须是 inline-block 而不是 block：全站有一批「图标 + 文字」写在**非 flex
+ * 容器**里（`.side-add-btn`、`.welcome__continue-name`、`.recent-row__name`、
+ * `.ws-act`、`.edit-locked`）。`display: block` 会让 `<svg>` 独占一行 ——
+ * 图标在上、文字掉到下一行，`vertical-align` 同时失效。inline-block +
+ * `vertical-align: -0.15em` 才是「图标贴着文字中线」的正确写法。
+ *
+ * 放在 flex 容器里时 `flex: 0 0 auto` 仍然生效，图标不会被拉伸。
+ */
+.ui-ico {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: -0.15em;
+}
+
+/* ============================== 加载条 ============================== */
+
+.progressbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 0;
+  background: var(--blue);
+  z-index: 600;
+  transition:
+    width 0.2s,
+    opacity 0.3s;
+  opacity: 0;
+}
+.progressbar.on {
+  opacity: 1;
+}
+
+/* ============================== Toast ============================== */
+
+.toasts {
+  position: fixed;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+.toast {
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  color: var(--fg);
+  padding: 9px 17px;
+  border-radius: 9px;
+  font-size: 12.8px;
+  box-shadow: var(--shadow);
+  animation: tin 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 76vw;
+  pointer-events: auto;
+}
+.toast.ok {
+  border-color: var(--green);
+}
+.toast.ok::before {
+  content: '✓';
+  color: var(--green);
+  font-weight: 700;
+}
+.toast.err {
+  border-color: var(--red);
+}
+.toast.err::before {
+  content: '!';
+  color: var(--red);
+  font-weight: 700;
+}
+.toast.info::before {
+  content: 'i';
+  color: var(--blue);
+  font-weight: 700;
+}
+.toast.warn {
+  border-color: var(--amber);
+}
+.toast.warn::before {
+  content: '!';
+  color: var(--amber);
+  font-weight: 700;
+}
+
+@keyframes tin {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ============================== 窄屏 ============================== */
+
+@media (max-width: 900px) {
+  .shell__side {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 120;
+    box-shadow: var(--shadow);
+    /* 窄屏下是浮层，宽度再被 84vw 卡一道，免得把正文整块盖死 */
+    width: min(var(--side-w, 280px), 84vw);
+    flex-basis: min(var(--side-w, 280px), 84vw);
+  }
+  .shell__side.hide {
+    /* 用比宽度更大的负 margin，保证完全滑出屏幕 */
+    margin-left: calc(-1 * var(--side-w, 280px) - 8px);
+  }
+  .shell__right {
+    position: fixed;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 130;
+    box-shadow: var(--shadow);
+  }
+  .shell__right.open {
+    width: min(84vw, var(--right-w, 300px));
+    flex: 0 0 auto;
+  }
+  /* 窄屏两个面板都是浮层，拖拽手柄没有意义（盖在正文上还挡点击） */
+  .panel-resizer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,1047 @@
+/* ============ M7 基础模态框（此前从未定义） ============ */
+.modal-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 550;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 46%);
+  backdrop-filter: blur(2px);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  max-height: 86vh;
+  width: min(560px, 92vw);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 22px 64px rgb(0 0 0 / 46%);
+  overflow: hidden;
+}
+
+.modal > h3 {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.m-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 18px;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.m-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--bg3);
+}
+
+/* ---------- N01 多标签栏 ---------- */
+/*
+ * R7 §5.4 步骤 5：标签栏 36→32px。
+ * 原来 36px 是为了容纳「标签 + 关闭按钮」的 20px 高图标还有余量，实际
+ * 标签本身只有 26px 高，多出来的 10px 全是空白。
+ */
+.tabbar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 32px;
+  padding: 0 6px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* 隐藏滚动条：可见的横向滚动条会吃掉约 10px 高度，把标签压扁 */
+  scrollbar-width: none;
+  flex: 0 0 auto;
+}
+
+.tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+.tabbar-spacer {
+  flex: 1 0 8px;
+}
+
+/*
+ * 关键：标签必须 flex:0 0 auto + width 固定，
+ * 否则在窄容器里会被压缩成几十像素（只能看到一个字母）。
+ */
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: 168px;
+  padding: 0 6px 0 11px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  background: transparent;
+  color: var(--dim);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  transition: background 0.12s, color 0.12s;
+}
+
+.tab:hover {
+  background: var(--bg3);
+  color: var(--fg);
+}
+
+.tab.on {
+  background: var(--bg);
+  color: var(--fg);
+  border-color: var(--line);
+}
+
+/* 激活标签底部用背景色盖住分隔线，视觉上"连着"正文 */
+.tab.on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--bg);
+}
+
+.tab.drop-target {
+  border-left: 2px solid var(--blue);
+}
+
+/*
+ * R11-S4：固定标签。
+ * 固定的意思是「这个别给我关掉、也别被挤走」，所以视觉上要有别于普通标签：
+ * 左侧一条 2px 竖线（比整块变色安静，编辑部风格）、宽度收窄一点
+ * （固定标签没有关闭按钮，多出来的空间是浪费）。
+ */
+.tab.pinned {
+  width: 140px;
+  padding-left: 9px;
+  border-left: 2px solid var(--dim2);
+}
+
+.tab.pinned.on {
+  border-left-color: var(--blue);
+}
+
+.tab-pin {
+  flex: 0 0 auto;
+  color: var(--dim2);
+}
+
+.tab.pinned.on .tab-pin {
+  color: var(--blue);
+}
+
+.tab-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.tab-x {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  line-height: 1;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim2);
+  font-size: 15px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s;
+}
+
+.tab:hover .tab-x,
+.tab.on .tab-x {
+  opacity: 1;
+}
+
+.tab-x:hover {
+  background: var(--bg4);
+  color: var(--red);
+}
+
+/* 标签右键菜单 */
+.ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 399;
+}
+
+.ctx-menu {
+  position: fixed;
+  z-index: 400;
+  min-width: 132px;
+  padding: 4px;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
+}
+
+.ctx-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ctx-menu button:hover {
+  background: var(--blue);
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------
+   R11-S6-FE 全站右键菜单（`src/components/ContextMenu.tsx`）
+
+   上面那套 `.ctx-menu` 是标签栏原本的内联菜单样式，两者共存：菜单本体
+   复用 `.ctx-menu` / `.ctx-sep`，这里只补全局宿主多出来的部分。
+   ------------------------------------------------------------------ */
+
+/* 全局宿主：位置由 JS 量完真实尺寸后写 style，这里只管外观 */
+.ctx-menu--global {
+  min-width: 168px;
+  max-width: 340px;
+  /* 条目多少不定（正文菜单 3～5 条），内容超出就滚，绝不撑出窗口 */
+  max-height: min(70vh, 420px);
+  overflow-y: auto;
+  padding: 5px;
+  /* 右键菜单常常开在正文上，稍微实一点才好读 */
+  background: var(--bg2);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 38%);
+}
+
+.ctx-menu--global button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  white-space: nowrap;
+  padding: 6px 9px;
+}
+
+.ctx-menu--global .ctx-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctx-menu--global .ctx-hint {
+  flex: 0 0 auto;
+  color: var(--dim2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+/* 键盘导航的高亮态。鼠标悬停与它是同一套视觉（`:hover` 在上面的通用规则里） */
+.ctx-menu--global button.on {
+  background: var(--blue);
+  color: #fff;
+}
+
+.ctx-menu--global button.on .ctx-hint {
+  color: rgb(255 255 255 / 72%);
+}
+
+/* 危险动作：默认红字，悬停时红底（不留纯红底 + 黑字这种读不清的组合） */
+.ctx-menu--global button.danger {
+  color: var(--red);
+}
+
+.ctx-menu--global button.danger:hover,
+.ctx-menu--global button.danger.on {
+  background: var(--red);
+  color: #fff;
+}
+
+/* 禁用项：灰字、不吃鼠标。用 `pointer-events: none` 而不是只靠 `disabled`
+   —— 部分 WebView 版本对 disabled 按钮仍派发 hover，看着像能点。 */
+.ctx-menu--global button.disabled {
+  color: var(--dim2);
+  pointer-events: none;
+}
+
+/* ---------- N03 命令面板 ---------- */
+.cmd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: rgb(0 0 0 / 42%);
+  backdrop-filter: blur(2px);
+}
+
+.cmd-box {
+  width: min(640px, 92vw);
+  max-height: 64vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 22px 64px rgb(0 0 0 / 46%);
+  overflow: hidden;
+}
+
+.cmd-input {
+  flex: 0 0 auto;
+  padding: 14px 16px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  font-size: 14.5px;
+  outline: none;
+}
+
+.cmd-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.cmd-empty {
+  padding: 24px;
+  color: var(--dim2);
+  text-align: center;
+  font-size: 13px;
+}
+
+.cmd-group {
+  margin-bottom: 4px;
+}
+
+.cmd-group-title {
+  padding: 6px 10px 3px;
+  color: var(--dim2);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cmd-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--fg);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cmd-item.on {
+  background: var(--blue);
+  color: #fff;
+}
+
+.cmd-item.on .cmd-keys {
+  color: rgb(255 255 255 / 78%);
+}
+
+.cmd-item.disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.cmd-item.disabled.on {
+  background: var(--bg3);
+  color: var(--dim);
+}
+
+.cmd-icon {
+  width: 16px;
+  flex: 0 0 auto;
+  text-align: center;
+}
+
+.cmd-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmd-keys {
+  flex: 0 0 auto;
+  color: var(--dim2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ---------- N06 设置页 ---------- */
+.settings-modal {
+  width: min(560px, 92vw);
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 0;
+  /*
+   * BUG-02 / 去 AI 味：虚线分隔是「表单式后台界面」的典型手笔（审计明令
+   * 禁止 `border-bottom: 1px dashed`）。改成极淡的实线，靠留白而不是线
+   * 来分组。
+   */
+  border-bottom: 1px solid var(--line2);
+}
+
+.set-row:last-of-type {
+  border-bottom: none;
+}
+
+.set-label {
+  flex: 0 0 132px;
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.set-hint {
+  display: block;
+  margin-top: 1px;
+  color: var(--dim2);
+  font-size: 11px;
+}
+
+.set-control {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.set-control input[type='range'] {
+  flex: 1;
+  accent-color: var(--blue);
+}
+
+/*
+ * BUG-02：分段控件 `.seg` 之前**一条样式都没有** ——
+ * `SettingsPanel.tsx:429` 的「主题：深色 / 亮色 / 羊皮纸」三个按钮
+ * 一直以浏览器默认按钮的样子挤在设置行里，选中态只靠 `class="on"`
+ * 而没有任何视觉差异，用户根本看不出当前是哪套主题。
+ */
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg4);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+.seg button {
+  border: none;
+  background: transparent;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.seg button:hover {
+  color: var(--fg);
+}
+.seg button.on {
+  background: var(--bg3);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.set-note {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--bg3);
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+/* 设置页里的分组小标题（N09 文件关联用了第一个） */
+.set-sep {
+  /* R11-P8：分组标题右侧可以挂一个动作（「恢复默认排版」）。 */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--dim2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/*
+ * R11-P8：一行里上下摆两块 —— 预设分段在上、自由输入在下。
+ * 两者必须等宽（输入框别比按钮组窄），所以用纵向 flex + stretch。
+ */
+.set-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.set-stack .seg {
+  align-self: flex-start;
+}
+
+/* 设置页里的文本输入 / 多行输入（N06 补全：字体、忽略规则） */
+.set-text,
+.set-area {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg2);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.set-text:focus,
+.set-area:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+
+.set-area {
+  resize: vertical;
+  min-height: 58px;
+  line-height: 1.55;
+  font-family: var(--font-mono);
+}
+
+/* 开关 */
+.switch {
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.switch input {
+  display: none;
+}
+
+.switch span {
+  position: relative;
+  width: 38px;
+  height: 21px;
+  border-radius: 999px;
+  background: var(--bg4);
+  border: 1px solid var(--line);
+  transition: background 0.16s;
+}
+
+.switch span::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform 0.16s, background 0.16s;
+}
+
+.switch input:checked + span {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+
+.switch input:checked + span::after {
+  transform: translateX(17px);
+  background: #fff;
+}
+
+/* ---------- F31 快捷键帮助 ---------- */
+.shortcuts-modal {
+  width: min(780px, 94vw);
+}
+
+.sc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 18px 26px;
+}
+
+.sc-group-title {
+  margin-bottom: 7px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 0;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+.sc-row kbd {
+  flex: 0 0 auto;
+  min-width: 84px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg3);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* ---------- F05 图片灯箱 ---------- */
+.lb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 88%);
+  backdrop-filter: blur(3px);
+}
+
+.lb-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: linear-gradient(rgb(0 0 0 / 62%), transparent);
+  z-index: 2;
+}
+
+.lb-top .icon-btn {
+  color: #e8e8e8;
+  border-color: rgb(255 255 255 / 22%);
+}
+
+.lb-top .icon-btn:hover {
+  background: rgb(255 255 255 / 16%);
+  color: #fff;
+}
+
+.lb-count,
+.lb-scale {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+  color: #f0f0f0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* R11-P6：旋转角度只在非 0 时出现，做得比缩放比例更淡 —— 它是状态提示，不是主要读数 */
+.lb-rot {
+  padding: 3px 7px;
+  background: rgb(255 255 255 / 8%);
+  color: rgb(240 240 240 / 72%);
+  font-size: 10.5px;
+}
+
+.lb-spacer {
+  flex: 1;
+}
+
+.lb-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.lb-stage.dragging {
+  cursor: grabbing;
+}
+
+.lb-img {
+  max-width: 88vw;
+  max-height: 84vh;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 12px 48px rgb(0 0 0 / 68%);
+  transform-origin: center center;
+  transition: transform 0.06s linear;
+  user-select: none;
+}
+
+.lb-stage.dragging .lb-img {
+  transition: none;
+}
+
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 46px;
+  height: 76px;
+  border: none;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font-size: 32px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.14s, background 0.14s;
+}
+
+.lb-nav:hover {
+  opacity: 1;
+  background: rgb(255 255 255 / 22%);
+}
+
+.lb-prev {
+  left: 14px;
+}
+
+.lb-next {
+  right: 14px;
+}
+
+/* 正文图片：可点放大 */
+.doc img {
+  cursor: zoom-in;
+}
+
+/* ---------- F32 拖放 ---------- */
+.drop-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 56%);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+
+.drop-hint__box {
+  padding: 34px 54px;
+  border: 3px dashed var(--blue);
+  border-radius: 16px;
+  background: var(--bg2);
+  color: var(--fg);
+  font-size: 17px;
+  text-align: center;
+  line-height: 1.7;
+}
+
+.drop-hint__box small {
+  display: block;
+  margin-top: 6px;
+  color: var(--dim2);
+  font-size: 12px;
+}
+
+/* ---------- F30 导出 ---------- */
+.export-modal {
+  width: min(600px, 92vw);
+}
+
+.exp-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+
+.exp-opt {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg3);
+  color: var(--fg);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.exp-opt:hover {
+  border-color: var(--blue);
+}
+
+.exp-opt.on {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.exp-desc {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--bg3);
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+/* P2-5：图片内嵌开关。只在「独立 HTML」被选中时出现 */
+.exp-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 11px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg3);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+  user-select: none;
+}
+
+.exp-check:hover {
+  border-color: var(--line2);
+}
+
+.exp-check input {
+  margin-top: 2px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.exp-check-hint {
+  color: var(--dim);
+  font-size: 11.2px;
+}
+
+/* ==================== 确认框（P0-1 / P0-5） ==================== */
+
+.confirm-modal {
+  width: min(460px, 92vw);
+}
+
+.confirm-modal.danger > h3 {
+  color: var(--red);
+  background: rgb(248 81 73 / 10%);
+}
+
+.confirm-modal .m-body p {
+  margin: 0 0 8px;
+}
+
+.confirm-modal .m-body p:last-child {
+  margin-bottom: 0;
+}
+
+.danger-note b {
+  color: var(--red);
+}
+
+.danger-path {
+  margin-top: 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: break-all;
+  user-select: text;
+}
+
+/* ==================== 目录链接弹窗（P0-1） ==================== */
+
+.dir-modal {
+  width: min(520px, 92vw);
+}
+
+.dir-path {
+  margin-bottom: 10px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: break-all;
+  user-select: text;
+}
+
+.dir-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg3);
+  color: var(--fg);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.dir-search:focus {
+  border-color: var(--blue);
+}
+
+.dir-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dir-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dir-item:hover {
+  background: var(--bg3);
+  border-color: var(--line);
+}
+
+.dir-item__name {
+  font-weight: 500;
+}
+
+.dir-item__title {
+  color: var(--dim);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dir-empty {
+  padding: 18px 4px;
+  color: var(--dim);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* ============ 第十五轮 F1：单行输入弹窗 ============ */
+/*
+ * 复用 `.modal` / `.modal-wrap` / `.m-body` / `.m-foot` 这套既有骨架，
+ * 只补输入框与错误提示两处。刻意做得比 `.set-text` 大一号：
+ * 设置页里的输入框是「填一个已有选项」，这里是「敲一个新名字」，
+ * 要让用户一眼看清自己打了什么。
+ */
+.prompt-modal {
+  width: min(440px, 92vw);
+}
+.prompt-hint {
+  margin: 0 0 10px;
+  color: var(--dim);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.prompt-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg3);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+.prompt-input:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+/* 校验失败时边框转红，但不是 `--red` 满色 —— 这是提示不是报错 */
+.prompt-input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.prompt-error {
+  margin: 7px 0 0;
+  color: var(--red);
+  font-size: 12px;
+  line-height: 1.5;
+}

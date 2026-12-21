@@ -1,0 +1,2074 @@
+/*
+ * 移动端（Android，小米 14）样式。
+ *
+ * ## 作用域铁律
+ *
+ * 本文件里**每一条**选择器都以 `html[data-platform='android']` 起头（或以
+ * 该前缀的选择器组开头）。桌面端 `<html>` 没有 `data-platform="android"`，
+ * 所以这些规则连一条都不会命中 —— 移动端的排版改造（16px 正文、44px 触控
+ * 热区、去掉侧栏宽度变量）不可能泄漏到桌面。
+ *
+ * `data-platform` 由 `src/app/platform.ts::applyPlatformAttr()` 在
+ * `main.tsx` 里、React 挂载之前写入，所以首帧就有正确的作用域。
+ *
+ * ## 为什么不复用 --side-w / --right-w
+ *
+ * 手机没有侧栏与右栏，`applyUiToDom` 仍会写这两个变量（值来自桌面偏好）。
+ * 移动端一个都不读，正文宽度靠 `--m-pad-x` 控制左右留白 —— 见
+ * `MobileAppearanceSheet` 的三档页边距。
+ *
+ * ## 颜色
+ *
+ * 全部走主题变量（`--bg/--bg2/--bg3/--line/--fg/--fg2/--dim/--dim2/--blue`
+ * 等），由 `applyTheme()` 注入到 `<html>` 上。本文件只出现三类硬编码：
+ * ① 三套主题的色卡预览（`MobileAppearanceSheet` 内联，不在本文件）
+ * ② 半透明白/黑（`rgba(255,255,255,…)`、`rgba(0,0,0,…)`，仓库约定不用
+ *    `color-mix`，因为主题变量没有 RGB 分量版本）
+ * ③ 打印无关，无。
+ */
+
+/* ============================== 基础变量与容器 ============================== */
+
+html[data-platform='android'] {
+  /* 安全区：小米 14 是 20:9 直屏 + 中置挖孔，顶 40 / 底 20 是规格书 §4.4 的
+     模拟值；真机上 `env(safe-area-inset-*)` 有值时会覆盖（见下一条规则）。 */
+  --m-safe-top: 40px;
+  --m-safe-bottom: 20px;
+  --m-topbar-h: 48px;
+  --m-bottombar-h: 54px;
+  --m-tap: 44px;
+  --m-radius: 14px;
+  --m-radius-lg: 20px;
+  /* 正文左右留白，由 MobileAppearanceSheet 通过内联 style 覆盖 */
+  --m-pad-x: 18px;
+  color-scheme: dark;
+}
+
+/* `env()` 为 0 时（浏览器里跑 E2E）保留规格书的 40 / 20；真机有真实值时取
+   两者较大者。**下限必须还是 40 / 20 而不是 24 / 12** —— 小米 14 的中置挖孔
+   就是 40px 高，写小了下限会让标题钻到摄像头底下；而且 `@supports` 一定会
+   命中（Chromium 支持 `env()`），写成 24 等于把规格值直接作废。 */
+@supports (padding: env(safe-area-inset-top)) {
+  html[data-platform='android'] {
+    --m-safe-top: max(env(safe-area-inset-top), 40px);
+    --m-safe-bottom: max(env(safe-area-inset-bottom), 20px);
+  }
+}
+
+html[data-platform='android'] body {
+  /* 手机上没有「桌面式」的滚动条，隐藏掉省 10px 宽度 */
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html[data-platform='android'] * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-platform='android'] *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* 移动端外壳：纵向 flex，顶栏/底栏各占固定高度，中间是唯一的滚动区 */
+html[data-platform='android'] .m-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+}
+
+html[data-platform='android'] .m-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 移动端的正文滚动区：主栏那条 `#doc-scroll`。桌面 `.doc-scroll` 是
+   `overflow-y: auto`，这里只补触摸滚动惯性。 */
+html[data-platform='android'] .doc-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+/* ============================== 正文排版（§4.3） ============================== */
+
+html[data-platform='android'] .doc {
+  /* 左右留白可调。
+   *
+   * **上下只留一点点** —— 顶栏与底栏是 `.doc-scroll` 的兄弟节点（flex 列里
+   * 各占一行），滚动区本身已经在它们之间了。早先这里写的是
+   * `topbar-h + safe-top + 14px`，等于把顶栏高度又算了一遍，实测首屏
+   * 正文顶到 y≈390（顶栏才 48+40=88），中间空出三百多像素。
+   * 沉浸模式另有规则把上下再收紧一档。 */
+  padding: 18px var(--m-pad-x) calc(var(--m-safe-bottom) + 32px);
+  /* 字号与行高读 UI store 写进 `<html>` 的那两个变量（`applyUiToDom`），
+   * 不再硬编码。
+   *
+   * 原来这里写死 `16px / 1.8`，直接顶掉了外观浮层：`A- / A+` 改的是
+   * `ui.fontSize` → `--fs`，行高三档改的是 `ui.lineHeight` →
+   * `--content-line-height`，而移动端正文根本不读这两个变量，于是
+   * **按钮点得动、数值也在变，屏幕上的字一个像素都不动**。
+   *
+   * fallback 保留 16px / 1.8 —— 那是规格书 §4.3 的推荐值，也是变量
+   * 还没注入时（理论上只在首帧之前）该有的样子。 */
+  font-size: var(--fs, 16px);
+  line-height: var(--content-line-height, 1.8);
+  max-width: none;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+html[data-platform='android'] .doc > *:first-child {
+  margin-top: 0;
+}
+
+html[data-platform='android'] .doc p {
+  margin: 0 0 1em;
+}
+
+html[data-platform='android'] .doc h1 {
+  font-size: 1.55em;
+  line-height: 1.35;
+  padding-bottom: 8px;
+  margin: 1.4em 0 0.7em;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-platform='android'] .doc h2 {
+  font-size: 1.3em;
+  line-height: 1.4;
+  margin: 1.35em 0 0.6em;
+}
+
+html[data-platform='android'] .doc h3 {
+  font-size: 1.15em;
+  line-height: 1.45;
+  margin: 1.2em 0 0.5em;
+}
+
+html[data-platform='android'] .doc h4,
+html[data-platform='android'] .doc h5,
+html[data-platform='android'] .doc h6 {
+  font-size: 1.02em;
+  margin: 1.1em 0 0.45em;
+}
+
+/* 折叠热区：桌面的 12px 小三角在手指上根本点不中，这里撑到 44×44。
+ *
+ * 手机上**把它挪到标题行最右侧并常显**。桌面靠 `:hover` 出箭头，触摸屏
+ * 根本没有 hover，旧写法把它钉在 `left: -44px`（正文左留白之外），结果是
+ * 一个永远可见、又被屏幕边缘切掉一半的 `▾`。挪到右侧后：标题用
+ * `padding-right` 让出位置，箭头垂直居中，44×44 一次点中。 */
+html[data-platform='android'] .doc .h-fold-btn {
+  left: auto;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--m-tap);
+  height: var(--m-tap);
+  min-width: var(--m-tap);
+  min-height: var(--m-tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  font-size: 15px;
+  border-radius: 10px;
+  opacity: 0.5;
+}
+
+html[data-platform='android'] .doc h1,
+html[data-platform='android'] .doc h2,
+html[data-platform='android'] .doc h3,
+html[data-platform='android'] .doc h4,
+html[data-platform='android'] .doc h5,
+html[data-platform='android'] .doc h6 {
+  /* 给右侧的折展箭头让位，否则长标题会压到箭头上 */
+  padding-right: calc(var(--m-tap) + 2px);
+}
+
+/* 已折叠时箭头要更亮一点 —— 这是「这里被我收起来了」的唯一视觉标记 */
+html[data-platform='android'] .doc h1.h-folded .h-fold-btn,
+html[data-platform='android'] .doc h2.h-folded .h-fold-btn,
+html[data-platform='android'] .doc h3.h-folded .h-fold-btn,
+html[data-platform='android'] .doc h4.h-folded .h-fold-btn,
+html[data-platform='android'] .doc h5.h-folded .h-fold-btn,
+html[data-platform='android'] .doc h6.h-folded .h-fold-btn {
+  opacity: 0.9;
+  color: var(--blue);
+}
+
+/* 浅色 / 羊皮纸主题下，`--dim2` 是 `#a8a29e`，再乘 0.5 透明度≈白底上看不见
+ * （实机截图里 h4~h6 的箭头基本是空的）。这两个主题改用 `--dim` 并把不透明度
+ * 提到 0.75：箭头仍然比正文弱一档，但手指能看见它在那儿。 */
+html[data-platform='android'][data-theme='light'] .doc .h-fold-btn,
+html[data-platform='android'][data-theme='sepia'] .doc .h-fold-btn {
+  color: var(--dim);
+  opacity: 0.75;
+}
+
+/* 标题锚点 `#`：手机上直接不要。
+ *
+ * 它是给鼠标用户「悬停复制本节深链」用的，触摸屏既没有悬停、也没有能粘贴
+ * 深链的地方（移动壳子里没有任何深链入口）。留着的结果是一排永远可见的
+ * `#` 糊在标题左边 —— 既难看又点不准。 */
+html[data-platform='android'] .doc .anchor-btn {
+  display: none;
+}
+
+html[data-platform='android'] .doc h1,
+html[data-platform='android'] .doc h2,
+html[data-platform='android'] .doc h3,
+html[data-platform='android'] .doc h4,
+html[data-platform='android'] .doc h5,
+html[data-platform='android'] .doc h6 {
+  scroll-margin-top: calc(var(--m-topbar-h) + var(--m-safe-top) + 8px);
+}
+
+/* 长代码 / 宽表格 / 行间公式：一律自己横向滚动，绝不让整页跟着左右晃 */
+html[data-platform='android'] .doc pre,
+html[data-platform='android'] .doc .codeblock,
+html[data-platform='android'] .doc .md-table-wrap,
+html[data-platform='android'] .doc .table-wrap,
+html[data-platform='android'] .doc .katex-display,
+html[data-platform='android'] .doc table {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+html[data-platform='android'] .doc .codeblock {
+  border-radius: var(--m-radius);
+  border: 1px solid var(--line);
+}
+
+html[data-platform='android'] .doc .codeblock pre {
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.62;
+  border-radius: 0;
+  border: 0;
+}
+
+html[data-platform='android'] .doc .cb-head {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  border-radius: var(--m-radius) var(--m-radius) 0 0;
+}
+
+html[data-platform='android'] .doc .cb-head button,
+html[data-platform='android'] .doc .cb-foot button {
+  min-height: 32px;
+  min-width: 40px;
+}
+
+html[data-platform='android'] .doc table {
+  border-radius: 10px;
+  font-size: 13.5px;
+  display: block;
+}
+
+html[data-platform='android'] .doc th,
+html[data-platform='android'] .doc td {
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+html[data-platform='android'] .doc img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+html[data-platform='android'] .doc blockquote {
+  margin: 1em 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--line2);
+  color: var(--fg2);
+}
+
+html[data-platform='android'] .doc .alert {
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+/* 待办项：整行承担触控热区，方块本身保持 18×18。
+   P2-1：原来这里给 `.cb` 设了 22px，触控兜底段又叠了 44px，
+   结果那个带 1.6px 边框的可见复选方块被拉成 44×44 的巨框。
+   正确的分工是「行可点、框不变形」：热区给 `li.task`，方块回到 18px。 */
+html[data-platform='android'] .doc .task-item,
+html[data-platform='android'] .doc li.task {
+  min-height: var(--m-tap);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 6px;
+}
+
+html[data-platform='android'] .doc .task-item input[type='checkbox'],
+html[data-platform='android'] .doc li.task .cb {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 5px;
+  margin-top: 4px;
+}
+
+/* 行内代码与正文比例：桌面 0.88em 手机上偏小 */
+html[data-platform='android'] .doc code {
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+/* 链接下划线在触摸屏上更容易辨认，但不要盖住行高 */
+html[data-platform='android'] .doc a {
+  text-underline-offset: 2px;
+}
+
+html[data-platform='android'] .doc .katex {
+  font-size: 1.02em;
+}
+
+/* ============================== 顶栏 ============================== */
+
+html[data-platform='android'] .m-topbar {
+  position: relative;
+  flex: 0 0 auto;
+  padding-top: var(--m-safe-top);
+  background: var(--bg2);
+  border-bottom: 1px solid var(--line);
+  z-index: 20;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+html[data-platform='android'] .m-topbar.is-hidden {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-platform='android'] .m-topbar-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--m-topbar-h);
+  padding: 0 6px;
+}
+
+html[data-platform='android'] .m-icon-btn {
+  flex: 0 0 auto;
+  width: var(--m-tap);
+  height: var(--m-tap);
+  min-width: var(--m-tap);
+  min-height: var(--m-tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--fg2);
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-icon-btn:active {
+  background: var(--bg4);
+  color: var(--fg);
+}
+
+html[data-platform='android'] .m-topbar .m-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  height: var(--m-tap);
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-title-text {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-title-sub {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 进度发丝线：绝对定位在顶栏底边上。顶栏藏起来时它会跟着走，所以
+   沉浸态改用 `.m-shell.is-immersed` 把它提回屏幕顶端 —— 见下面的规则。 */
+html[data-platform='android'] .m-topbar-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: transparent;
+  z-index: 21;
+}
+
+html[data-platform='android'] .m-topbar-line-fill {
+  height: 100%;
+  width: 0;
+  background: var(--blue);
+  transition: width 0.12s linear, opacity 0.2s ease;
+}
+
+html[data-platform='android'] .m-shell.is-immersed .m-topbar-line {
+  position: fixed;
+  top: 0;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  height: 2px;
+  /* 必须比正文高：沉浸态顶栏整体 `transform` 移走了，这条线若还躺在
+     DOM 原位会被正文盖住（实测截图里完全看不到）。 */
+  z-index: 40;
+  background: var(--bg2);
+}
+
+/* ============================== 底栏 ============================== */
+
+html[data-platform='android'] .m-bottombar {
+  flex: 0 0 auto;
+  padding-bottom: var(--m-safe-bottom);
+  background: var(--bg2);
+  border-top: 1px solid var(--line);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  z-index: 20;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+html[data-platform='android'] .m-bottombar.is-hidden {
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-platform='android'] .m-bottombar-row {
+  display: flex;
+  align-items: stretch;
+  height: var(--m-bottombar-h);
+}
+
+html[data-platform='android'] .m-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--m-tap);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 0 3px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  /* 五个等宽热区，标签不能被压成两行 */
+  white-space: nowrap;
+}
+
+html[data-platform='android'] .m-tab.on {
+  color: var(--blue);
+}
+
+html[data-platform='android'] .m-tab:active {
+  background: var(--bg3);
+}
+
+html[data-platform='android'] .m-tab-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+}
+
+html[data-platform='android'] .m-tab-label {
+  font-size: 10.5px;
+  line-height: 1.1;
+  letter-spacing: 0.2px;
+}
+
+/* ============================== 沉浸模式 ============================== */
+
+/* 顶底栏已经各自平移出去了；正文的上下留白要收回来，否则顶部空一大块、
+   底部又多留 80px。`--m-safe-top` 仍保留一点，避免文字贴到挖孔。 */
+html[data-platform='android'] .m-shell.is-immersed .doc {
+  padding-top: 12px;
+  padding-bottom: calc(var(--m-safe-bottom) + 24px);
+}
+
+html[data-platform='android'] .m-shell.is-immersed .doc-scroll {
+  /* 沉浸时进度线是 fixed 的，给正文让出 2px */
+  scroll-padding-top: 6px;
+}
+
+/* 待办统计条：桌面上它是一行（`☑ 1/2 [bar] 50% 点击勾选…`），400px 下
+ * 那句提示语会把「1 / 2」挤成两行 —— 实测截图里 `☑ 1 /` 和 `2` 分家了。
+ * 手机改成两块：第一行只放数字与进度条，提示语独占第二行。 */
+html[data-platform='android'] .doc .task-stat {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+html[data-platform='android'] .doc .task-stat b,
+html[data-platform='android'] .doc .task-stat .task-pct {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+html[data-platform='android'] .doc .task-stat .bar {
+  flex: 1 1 70px;
+  min-width: 50px;
+}
+
+html[data-platform='android'] .doc .task-stat .task-hint {
+  flex: 1 1 100%;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* ============================== 通用按钮 ============================== */
+
+html[data-platform='android'] .m-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-btn-primary:active {
+  filter: brightness(0.92);
+}
+
+html[data-platform='android'] .m-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+html[data-platform='android'] .m-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-btn-ghost:active {
+  background: var(--bg3);
+  color: var(--fg);
+}
+
+/* ============================== 权限引导页 ============================== */
+
+html[data-platform='android'] .m-gate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--m-safe-top) + 18px) 22px calc(var(--m-safe-bottom) + 18px);
+  background: var(--bg);
+  overflow: auto;
+}
+
+html[data-platform='android'] .m-gate-card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--m-radius-lg);
+  background: var(--bg2);
+  text-align: center;
+}
+
+html[data-platform='android'] .m-gate-ico {
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--bg4);
+  color: var(--blue);
+}
+
+html[data-platform='android'] .m-gate-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--fg);
+}
+
+html[data-platform='android'] .m-gate-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: var(--fg2);
+}
+
+html[data-platform='android'] .m-gate-body strong {
+  color: var(--green);
+  font-weight: 650;
+}
+
+html[data-platform='android'] .m-gate-list {
+  width: 100%;
+  margin: 2px 0 6px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+html[data-platform='android'] .m-gate-list li {
+  position: relative;
+  padding: 6px 0 6px 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-gate-list li::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 15px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--dim2);
+}
+
+html[data-platform='android'] .m-gate-hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--amber);
+}
+
+/* ============================== 文件夹选择器 ============================== */
+
+/*
+ * 两种宿主：
+ *
+ *  1. **首启**：`MobileShell` 直接返回它，父节点是 `#root` —— 这时候它就是
+ *     整屏，`position: fixed; inset: 0` 铺满视口。
+ *  2. **从抽屉里点「切换/管理」进来**：它被塞进 `MobileSheet` 的 body 里。
+ *     那一层绝不能 `position: fixed; inset: 0` —— 它会盖住浮层自己的标题栏
+ *     与关闭按钮（实测 Playwright 报 `span.m-picker-title … intercepts
+ *     pointer events`，人手上就是「右上角那个 ✕ 点不动」）。改成 `static`
+ *     顺着 flex 吃掉 body 的剩余高度。
+ *
+ * 判据用 `.m-sheet-body > .m-picker`（外层浮层的直接子节点），比判断
+ * 「父节点是不是 #root」稳 —— 后者会被 `Suspense` / 未来加的外壳层打散。
+ */
+html[data-platform='android'] .m-picker {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+html[data-platform='android'] .m-sheet-body > .m-picker {
+  position: static;
+  inset: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/*
+ * `.m-sheet-body` 默认是普通块级容器，`flex: 1 1 auto` 在它里面不生效 ——
+ * 选择器只会撑到内容高度，下面留一大片空白（截图里能直接看到）。
+ * 有选择器时把它变成列向 flex，选择器才吃满浮层剩余高度。
+ */
+html[data-platform='android'] .m-sheet-body:has(> .m-picker) {
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * 嵌在浮层里时，标题在浮层的头上已经有了（「选择笔记库」），
+ * 选择器自己再写一遍就是同一个词连着出现两次。只留路径那一行。
+ */
+html[data-platform='android'] .m-sheet-body > .m-picker .m-picker-title {
+  display: none;
+}
+
+/* 嵌在浮层里时顶部安全区已经由 `.m-sheet--full` 让过了，不能加两遍 */
+html[data-platform='android'] .m-sheet-body > .m-picker > .m-picker-head {
+  padding-top: 6px;
+}
+
+html[data-platform='android'] .m-picker-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--m-safe-top) 8px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+}
+
+html[data-platform='android'] .m-picker-titles {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+html[data-platform='android'] .m-picker-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+html[data-platform='android'] .m-picker-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--dim);
+  direction: rtl;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-chips {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-platform='android'] .m-chips--tight {
+  padding: 8px 12px 6px;
+}
+
+html[data-platform='android'] .m-chip {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg3);
+  color: var(--fg2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-chip.on {
+  border-color: var(--blue);
+  background: rgba(96, 165, 250, 0.14);
+  color: var(--blue);
+}
+
+html[data-platform='android'] .m-picker-err {
+  margin: 0 12px 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.12);
+  color: var(--red);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+html[data-platform='android'] .m-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 8px 8px;
+}
+
+html[data-platform='android'] .m-picker-row {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line2);
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-picker-row:active {
+  background: var(--bg3);
+}
+
+html[data-platform='android'] .m-picker-row-ico {
+  flex: 0 0 auto;
+  color: var(--amber);
+  display: inline-flex;
+}
+
+html[data-platform='android'] .m-picker-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-picker-row-go {
+  flex: 0 0 auto;
+  color: var(--dim2);
+  display: inline-flex;
+}
+
+html[data-platform='android'] .m-picker-empty {
+  padding: 26px 16px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-picker-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 16px calc(var(--m-safe-bottom) + 10px);
+  border-top: 1px solid var(--line);
+  background: var(--bg2);
+}
+
+/* 计数挪到按钮**上面**、并居中对齐。
+   并排时按钮是弹性宽度，400px 屏上被计数挤成半截，文案还会换行把底栏
+   顶高；改成两行之后按钮吃满宽度，计数变成一行小字注释。 */
+html[data-platform='android'] .m-picker-count {
+  order: -1;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--dim);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-picker-foot .m-btn-primary {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+/* ============================== 空态欢迎页 ============================== */
+
+html[data-platform='android'] .m-welcome {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--m-safe-top) + 16px) 22px calc(var(--m-safe-bottom) + 16px);
+}
+
+html[data-platform='android'] .m-welcome-card {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 22px 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--m-radius-lg);
+  background: var(--bg2);
+  text-align: center;
+}
+
+html[data-platform='android'] .m-welcome-ico {
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: var(--bg4);
+  color: var(--blue);
+}
+
+html[data-platform='android'] .m-welcome-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+html[data-platform='android'] .m-welcome-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--dim);
+  word-break: break-all;
+}
+
+/* ============================== 浮层与 Sheet ============================== */
+
+html[data-platform='android'] .m-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  /* 遮罩本身不画颜色、也不做动画 —— 交给 `::before`。
+   *
+   * P2-10：原来 `background: rgba(0,0,0,0.52)` 与 `animation: m-fade-in`
+   * 都挂在这个容器上，而 `.m-sheet` 是它的**子元素**，于是 0.16 秒的
+   * 淡入把浮层本体也一起淡了进去 —— 第 3 轮 `06-file-tree-drawer.png`
+   * 里抽屉右侧能看见底下的正文和卡片，看起来像两层没盖住。
+   * 现在只有伪元素那一层渐变，浮层本体从头到尾不透明。 */
+  background: transparent;
+}
+
+html[data-platform='android'] .m-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.52);
+  animation: m-fade-in 0.16s ease;
+}
+
+/* 伪元素铺在下面，浮层本体要在它上面 */
+html[data-platform='android'] .m-overlay > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-platform='android'] .m-overlay--drawer {
+  justify-content: flex-start;
+}
+
+html[data-platform='android'] .m-overlay--sheet,
+html[data-platform='android'] .m-overlay--full {
+  align-items: flex-end;
+}
+
+html[data-platform='android'] .m-overlay--full {
+  align-items: stretch;
+}
+
+@keyframes m-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 只动 `transform`，**不动 `opacity`**。
+ *
+ * 早先这里写了 `from { opacity: 0.6 }`，本意是柔化登场，实际效果是浮层
+ * 在 0.22 秒里半透明 —— 底下的正文清清楚楚地透上来，看起来像浮层没铺满。
+ * 遮罩的渐隐由 `.m-overlay` 自己的 `m-fade-in` 负责，浮层本体保持不透明。 */
+@keyframes m-slide-up {
+  from {
+    transform: translateY(14px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes m-slide-left {
+  from {
+    transform: translateX(-18px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+html[data-platform='android'] .m-sheet {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg2);
+  color: var(--fg);
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.42);
+}
+
+html[data-platform='android'] .m-sheet--drawer {
+  width: min(86vw, 340px);
+  height: 100%;
+  border-radius: 0 var(--m-radius-lg) var(--m-radius-lg) 0;
+  padding-top: var(--m-safe-top);
+  padding-bottom: var(--m-safe-bottom);
+  animation: m-slide-left 0.2s ease;
+}
+
+html[data-platform='android'] .m-sheet--sheet {
+  width: 100%;
+  max-height: 78vh;
+  border-radius: var(--m-radius-lg) var(--m-radius-lg) 0 0;
+  padding-bottom: var(--m-safe-bottom);
+  animation: m-slide-up 0.22s ease;
+}
+
+html[data-platform='android'] .m-sheet--full {
+  width: 100%;
+  height: 100%;
+  padding-top: var(--m-safe-top);
+  padding-bottom: var(--m-safe-bottom);
+  animation: m-slide-up 0.2s ease;
+}
+
+/* 拖动条：装饰件，非交互（不实现下拉关闭手势，避免与内部滚动打架） */
+html[data-platform='android'] .m-sheet-grab {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 4px;
+  margin: 7px auto 3px;
+  border-radius: 2px;
+  background: var(--line2);
+}
+
+html[data-platform='android'] .m-sheet--drawer .m-sheet-grab,
+html[data-platform='android'] .m-sheet--full .m-sheet-grab {
+  display: none;
+}
+
+html[data-platform='android'] .m-sheet-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 2px 8px 2px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-platform='android'] .m-sheet-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-sheet-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-platform='android'] .m-sheet-meta {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+html[data-platform='android'] .m-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+html[data-platform='android'] .m-sheet-foot {
+  flex: 0 0 auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+html[data-platform='android'] .m-sheet-foot .m-btn-ghost {
+  width: 100%;
+  min-height: 44px;
+}
+
+html[data-platform='android'] .m-sheet-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line2);
+}
+
+html[data-platform='android'] .m-sheet-toolbar .m-btn-ghost {
+  flex: 1 1 0;
+  min-height: 42px;
+}
+
+html[data-platform='android'] .m-sheet-empty {
+  padding: 34px 18px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--dim);
+}
+
+/* ============================== 抽屉里的目录树 ============================== */
+
+html[data-platform='android'] .m-tree {
+  padding: 2px 0 10px;
+}
+
+html[data-platform='android'] .m-tree-root {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: var(--dim2);
+  text-transform: uppercase;
+}
+
+html[data-platform='android'] .m-tree-root-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-tree-row {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg2);
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-tree-row:active {
+  background: var(--bg3);
+}
+
+html[data-platform='android'] .m-tree-dir {
+  color: var(--fg);
+  font-weight: 550;
+}
+
+html[data-platform='android'] .m-tree-file.on {
+  background: rgba(96, 165, 250, 0.13);
+  color: var(--blue);
+}
+
+html[data-platform='android'] .m-tree-arrow {
+  flex: 0 0 auto;
+  width: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dim2);
+}
+
+html[data-platform='android'] .m-tree-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-tree-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--dim2);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-platform='android'] .m-tree-badge {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  line-height: 1.5;
+  padding: 0 5px;
+  border-radius: 6px;
+}
+
+html[data-platform='android'] .m-tree-badge.star {
+  color: var(--amber);
+  background: rgba(229, 169, 60, 0.14);
+}
+
+html[data-platform='android'] .m-tree-badge.read {
+  color: var(--green);
+  background: rgba(74, 222, 128, 0.13);
+}
+
+/* 已读进度小条：4px 宽、紧贴行右侧，不占文字宽度 */
+html[data-platform='android'] .m-tree-pct {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--line2);
+  overflow: hidden;
+  position: relative;
+}
+
+html[data-platform='android'] .m-tree-pct-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--blue);
+}
+
+html[data-platform='android'] .m-tree-group {
+  padding: 6px 0;
+}
+
+/* ============================== 大纲 ============================== */
+
+html[data-platform='android'] .m-outline {
+  padding: 4px 0 8px;
+}
+
+html[data-platform='android'] .m-outline-row {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border: 0;
+  background: transparent;
+  color: var(--fg2);
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-outline-row.on {
+  color: var(--blue);
+  background: rgba(96, 165, 250, 0.1);
+}
+
+html[data-platform='android'] .m-outline-row.lv1 {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--fg);
+}
+
+html[data-platform='android'] .m-outline-row.lv2 {
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+html[data-platform='android'] .m-outline-row.lv3 {
+  font-size: 13px;
+}
+
+html[data-platform='android'] .m-outline-row.lv4,
+html[data-platform='android'] .m-outline-row.lv5,
+html[data-platform='android'] .m-outline-row.lv6 {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-outline-bar {
+  flex: 0 0 auto;
+  width: 3px;
+  align-self: stretch;
+  margin: 10px 0;
+  border-radius: 2px;
+  background: transparent;
+}
+
+html[data-platform='android'] .m-outline-row.on .m-outline-bar {
+  background: var(--blue);
+}
+
+html[data-platform='android'] .m-outline-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================== 搜索 ============================== */
+
+html[data-platform='android'] .m-search-top {
+  flex: 0 0 auto;
+  padding: 10px 12px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+}
+
+html[data-platform='android'] .m-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg3);
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 15px;
+  font-family: inherit;
+  outline: none;
+}
+
+html[data-platform='android'] .m-search-input::placeholder {
+  color: var(--dim2);
+}
+
+/* Chromium 会给 `input[type=search]` 自动塞一个原生清空叉（Shadow DOM 里的
+ * `::-webkit-search-cancel-button`）。我们自己那颗「清空」按钮叠上去之后，
+ * 输入框右侧就是**两个 ✕** —— 用户分不清哪个是哪个。原生那颗既不能改色
+ * 也不能改大小，直接关掉，保留可控的那颗。 */
+html[data-platform='android'] .m-search-input::-webkit-search-cancel-button,
+html[data-platform='android'] .m-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+/* 输入框里的「清空」按钮。
+ *
+ * 它和右上角的「关闭」在 DOM 上是两个东西，但默认都用 `.m-icon-btn` +
+ * 同一个图标，403px 宽下并排出现时是**两个一模一样的 ✕**，用户根本分不清
+ * 点哪个会清空、点哪个会退出搜索。这里把它做成标准的「圆形小叉」——
+ * 直径比关闭键小一圈、底色浅一档、图标更小，一眼就知道是输入框自带的。 */
+html[data-platform='android'] .m-search-field .m-icon-btn {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border-radius: 999px;
+  background: var(--bg5);
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-search-field .m-icon-btn:active {
+  background: var(--line);
+  color: var(--fg);
+}
+
+html[data-platform='android'] .m-search-opts {
+  display: flex;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+
+html[data-platform='android'] .m-search-meta {
+  margin: 0;
+  padding: 0 2px 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-search-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 0 0 calc(var(--m-safe-bottom) + 12px);
+}
+
+html[data-platform='android'] .m-search-file {
+  border-bottom: 1px solid var(--line2);
+}
+
+html[data-platform='android'] .m-search-file-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px 4px;
+}
+
+html[data-platform='android'] .m-search-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-search-file-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--dim2);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-platform='android'] .m-search-hit {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--fg2);
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-search-hit:active {
+  background: var(--bg3);
+}
+
+html[data-platform='android'] .m-search-hit-line {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--dim2);
+}
+
+html[data-platform='android'] .m-search-hit-text {
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+html[data-platform='android'] .m-search-hit-text mark,
+html[data-platform='android'] .m-search-hit-text .hit {
+  background: rgba(229, 169, 60, 0.28);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+html[data-platform='android'] .m-search-more {
+  padding: 8px 14px 2px;
+  font-size: 11.5px;
+  color: var(--dim2);
+}
+
+/* ============================== 记录（最近 / 收藏） ============================== */
+
+html[data-platform='android'] .m-hist-sec {
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--line2);
+}
+
+html[data-platform='android'] .m-hist-sec:last-child {
+  border-bottom: 0;
+}
+
+html[data-platform='android'] .m-hist-h {
+  margin: 0;
+  padding: 10px 14px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: var(--dim2);
+  text-transform: uppercase;
+}
+
+html[data-platform='android'] .m-hist-actions {
+  display: flex;
+  gap: 8px;
+  padding: 4px 14px 8px;
+}
+
+html[data-platform='android'] .m-hist-actions .m-btn-ghost {
+  flex: 1 1 0;
+  min-height: 42px;
+}
+
+html[data-platform='android'] .m-hist-meta {
+  padding: 0 14px 8px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-hist-row {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--fg2);
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-hist-row:active {
+  background: var(--bg3);
+}
+
+html[data-platform='android'] .m-hist-star {
+  flex: 0 0 auto;
+  color: var(--amber);
+  display: inline-flex;
+}
+
+html[data-platform='android'] .m-hist-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform='android'] .m-hist-tag {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  line-height: 1.5;
+  padding: 0 5px;
+  border-radius: 6px;
+  color: var(--green);
+  background: rgba(74, 222, 128, 0.13);
+}
+
+html[data-platform='android'] .m-hist-pct {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--dim2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================== 外观 ============================== */
+
+html[data-platform='android'] .m-sec {
+  padding: 12px 14px 14px;
+  border-bottom: 1px solid var(--line2);
+}
+
+html[data-platform='android'] .m-sec:last-child {
+  border-bottom: 0;
+}
+
+html[data-platform='android'] .m-sec-h {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: var(--dim2);
+  text-transform: uppercase;
+}
+
+html[data-platform='android'] .m-theme-cards {
+  display: flex;
+  gap: 10px;
+}
+
+html[data-platform='android'] .m-theme-card {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg3);
+  color: var(--fg2);
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-theme-card[aria-checked='true'] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue) inset;
+}
+
+html[data-platform='android'] .m-theme-swatch {
+  width: 100%;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 650;
+  border: 1px solid var(--line);
+}
+
+html[data-platform='android'] .m-theme-name {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+html[data-platform='android'] .m-theme-check {
+  height: 12px;
+  color: var(--blue);
+  display: inline-flex;
+}
+
+html[data-platform='android'] .m-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+html[data-platform='android'] .m-step-btn {
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg3);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-step-btn:active {
+  background: var(--bg4);
+}
+
+html[data-platform='android'] .m-step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+html[data-platform='android'] .m-step-value {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+html[data-platform='android'] .m-seg {
+  display: flex;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg4);
+}
+
+html[data-platform='android'] .m-seg-btn {
+  flex: 1 1 0;
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-seg-btn[aria-checked='true'] {
+  background: var(--bg2);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+/* ============================== 页内查找条 ============================== */
+
+html[data-platform='android'] .m-find {
+  flex: 0 0 auto;
+  background: var(--bg3);
+  border-bottom: 1px solid var(--line);
+  z-index: 19;
+}
+
+html[data-platform='android'] .m-find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 4px 8px 4px 10px;
+}
+
+html[data-platform='android'] .m-find-row.m-find-nav {
+  min-height: 42px;
+  padding-top: 0;
+  padding-bottom: 6px;
+}
+
+html[data-platform='android'] .m-find-ico {
+  flex: 0 0 auto;
+  color: var(--dim);
+  display: inline-flex;
+}
+
+html[data-platform='android'] .m-find-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg2);
+  color: var(--fg);
+  font-size: 14.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+html[data-platform='android'] .m-find-status {
+  flex: 0 0 auto;
+  min-width: 44px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-platform='android'] .m-find-status.is-empty {
+  color: var(--amber);
+}
+
+html[data-platform='android'] .m-find-status.is-error {
+  color: var(--red);
+}
+
+html[data-platform='android'] .m-find-btn {
+  flex: 1 1 0;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg2);
+  color: var(--fg2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+html[data-platform='android'] .m-find-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* ============================== 文档信息卡 ============================== */
+
+html[data-platform='android'] .m-info {
+  margin: 0;
+  padding: 6px 14px 14px;
+}
+
+html[data-platform='android'] .m-info-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line2);
+}
+
+html[data-platform='android'] .m-info-row:last-child {
+  border-bottom: 0;
+}
+
+html[data-platform='android'] .m-info-k {
+  flex: 0 0 74px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+html[data-platform='android'] .m-info-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--fg);
+  word-break: break-all;
+}
+
+/* ============================== Mermaid 全屏 ============================== */
+
+/* doc.css 里的 `.mfs-close` 是一个 30px 字号的「×」文本按钮，实测只有
+   20.5×30 —— 手指点上去十次能中三次。桌面鼠标无所谓，手机上必须撑到
+   44×44。`.mfs-bar` 在右上角，安全区要单独让开，否则挖孔机型上正好压在
+   摄像头下面。 */
+html[data-platform='android'] .mermaid-fullscreen {
+  padding: calc(var(--m-safe-top) + 8px) 10px calc(var(--m-safe-bottom) + 8px);
+}
+
+html[data-platform='android'] .mfs-bar {
+  top: calc(var(--m-safe-top) + 4px);
+  right: 8px;
+  left: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(12, 14, 18, 0.72);
+  backdrop-filter: blur(14px);
+}
+
+html[data-platform='android'] .mfs-btn {
+  min-height: var(--m-tap);
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+/* 全屏里两个「导出 SVG / 导出 PNG」按钮要藏掉。
+ *
+ * P2-11：`exportSvg` / `exportPng` 走的是 `backend.exportSaveBinary`，
+ * 而移动端的能力白名单 `src-tauri/capabilities/mobile.json` 只给了
+ * `dialog:allow-open/message/confirm`，没有 `dialog:allow-save`。
+ * 留着的按钮点下去只会弹一个「保存失败」—— 不如不给。
+ *
+ * 上面那条给了 44px 高，是为了让「万一以后补上保存能力」时按钮直接可用；
+ * 这里再藏掉，两者不冲突（`display:none` 优先于尺寸）。 */
+html[data-platform='android'] .mfs-bar .mfs-btn {
+  display: none;
+}
+
+/* 正文里每张图卡片上方那条行内工具条，同样要藏掉「SVG」「PNG」。
+ *
+ * P2-3：上面那条只盖住了**全屏**里的 `.mfs-bar .mfs-btn`，漏了行内的
+ * `.mermaid-bar` —— 而手机上看图的常态就是行内那一栏（没人天天进全屏）。
+ * 两者权限原因完全一样（`mobile.json` 无 `dialog:allow-save`）。
+ * 缩小/放大/适应/1:1/全屏 五颗都保留，只藏导出这两颗。 */
+html[data-platform='android'] .mermaid-bar [data-act='svg'],
+html[data-platform='android'] .mermaid-bar [data-act='png'] {
+  display: none;
+}
+
+/* 手机端不显示字号胶囊。
+ *
+ * `Reader` 在外观浮层改字号时会往阅读区右上角戳一个 `.zoom-pill`
+ * 显示「16px」并 900ms 后消失。桌面上它在内容右上角、不挡任何东西；
+ * 手机 400px 宽下它正好压住待办条的 `50%` 百分比（第 3 轮
+ * `09-appearance-sheet.png` 抓到）。手机上字号变化是**即时可见**的
+ * —— 关掉浮层就看见字变大了，不需要这个胶囊。 */
+html[data-platform='android'] .doc-scroll .zoom-pill {
+  display: none;
+}
+
+html[data-platform='android'] .mfs-close {
+  margin-left: auto;
+  min-width: var(--m-tap);
+  min-height: var(--m-tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 26px;
+  line-height: 1;
+}
+
+/* 全屏里那张图要能在 400px 宽的屏上左右拖动看全，而不是被裁掉 */
+html[data-platform='android'] .mermaid-fullscreen svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 全屏遮罩要够黑。
+ *
+ * 桌面版是 `rgba(0,0,0,0.9)`，看截图时底下的正文、章节标题、甚至图表
+ * 自己的 `.mermaid-bar`（缩小/缩放/适应那一行）全都隐隐透上来，像是
+ * 两张图画在了一起。手机上直接给实色 —— 全屏时用户只想看图，
+ * 底下是什么完全无所谓。 */
+html[data-platform='android'] .mermaid-fullscreen {
+  background: var(--bg);
+}
+
+/* 全屏时把正文里那条 `.mermaid-bar` 藏掉。
+ *
+ * 它有 `.mermaid-host` 的层叠上下文护着，z-index 比遮罩低，但遮罩变成
+ * 实色之后它本来也看不见了 —— 这里显式隐藏是为了打印/导出时不留残影，
+ * 以及避免它在某些机型上因合成层提升而浮上来。`:has()` 在 WebView2 与
+ * Chromium 里都支持（基线 Chrome 105+）。 */
+html[data-platform='android']:has(.mermaid-fullscreen) .doc .mermaid-bar {
+  visibility: hidden;
+}
+
+/* ============================== 触控热区兜底 ============================== */
+
+/* 规格书 §4.2 的要求是「每个可点区域 ≥ 44×44」，散在各个组件里逐条写容易漏。
+   这里对一批已知的小控件做统一补齐 —— 只加最小尺寸，不碰间距与配色。
+   类名以 `src/styles/doc.css` 为准：代码块按钮是 `.codeblock .cb-btn`。
+   **待办勾选不在这里**：`.doc li.task .cb` 是可见的复选方块（16px 边框盒子），
+   把它撑到 44px 会变成一个巨框（P2-1）；热区由上面的 `li.task` 整行承担。 */
+html[data-platform='android'] .h-fold-btn,
+html[data-platform='android'] .anchor-btn,
+html[data-platform='android'] .codeblock .cb-btn {
+  min-width: var(--m-tap);
+  min-height: var(--m-tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 正文里的行内链接不要用 `min-height` 撑行 —— 那会把行高顶开。
+   改成给足上下内边距的「隐形热区」，靠 `padding` + 负 `margin` 抵消布局。 */
+html[data-platform='android'] .doc p a,
+html[data-platform='android'] .doc li a {
+  padding: 8px 0;
+  margin: -8px 0;
+}
+
+/* ============================== 三主题微调 ============================== */
+
+/* 暗夜 OLED：底栏与浮层要更黑，正文才显得亮 */
+html[data-platform='android'][data-theme='dark'] .m-bottombar,
+html[data-platform='android'][data-theme='dark'] .m-topbar {
+  background: #0d0f13;
+}
+
+html[data-platform='android'][data-theme='dark'] .m-sheet {
+  background: #14171c;
+}
+
+/* 暖白纸张：卡片与浮层用纯白，靠边框分层，别用阴影（会显脏） */
+html[data-platform='android'][data-theme='light'] .m-gate-card,
+html[data-platform='android'][data-theme='light'] .m-welcome-card,
+html[data-platform='android'][data-theme='light'] .m-sheet {
+  background: #ffffff;
+  box-shadow: 0 10px 30px rgba(28, 25, 23, 0.1);
+}
+
+html[data-platform='android'][data-theme='light'] .m-bottombar,
+html[data-platform='android'][data-theme='light'] .m-topbar,
+html[data-platform='android'][data-theme='light'] .m-picker-head,
+html[data-platform='android'][data-theme='light'] .m-picker-foot {
+  background: #ffffff;
+}
+
+/* 护眼羊皮纸：底色偏黄，卡片要比底色更浅一档才看得出层次 */
+html[data-platform='android'][data-theme='sepia'] .m-gate-card,
+html[data-platform='android'][data-theme='sepia'] .m-welcome-card,
+html[data-platform='android'][data-theme='sepia'] .m-sheet {
+  background: #faf3e3;
+}
+
+html[data-platform='android'][data-theme='sepia'] .m-bottombar,
+html[data-platform='android'][data-theme='sepia'] .m-topbar,
+html[data-platform='android'][data-theme='sepia'] .m-picker-head,
+html[data-platform='android'][data-theme='sepia'] .m-picker-foot {
+  background: #f6efdf;
+}
+
+html[data-platform='android'][data-theme='sepia'] .m-btn-primary {
+  background: #9b6a3a;
+}
+
+/* ============================== 小屏与横屏兜底 ============================== */
+/* 360×800（规格书 §4.4 要求补测）：正文左右留白从 18 收到 14，底栏标签
+   留 10px，五个热区仍能各占 72px 宽 */
+@media (max-width: 374px) {
+  html[data-platform='android'] {
+    --m-pad-x: 14px;
+    --m-bottombar-h: 52px;
+  }
+
+  html[data-platform='android'] .m-tab-label {
+    font-size: 10px;
+  }
+
+  html[data-platform='android'] .m-step-btn {
+    min-width: 62px;
+  }
+}
+
+/* 横屏：顶底栏都变矮，正文上下留白同比收 */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-platform='android'] {
+    --m-safe-top: 8px;
+    --m-safe-bottom: 8px;
+    --m-topbar-h: 44px;
+    --m-bottombar-h: 46px;
+  }
+
+  html[data-platform='android'] .m-sheet--sheet {
+    max-height: 92vh;
+  }
+
+  html[data-platform='android'] .m-gate-card,
+  html[data-platform='android'] .m-welcome-card {
+    padding: 18px 20px;
+  }
+}
+

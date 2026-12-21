@@ -1,0 +1,34 @@
+# Android 原生工程：源代码进版本库，构建产物一律忽略。
+#
+# v3.2：仓库根 .gitignore 原先把整个 `src-tauri/gen/` 忽略了，导致 AndroidManifest /
+# MainActivity.kt / gradle wrapper 这些**必须能复现构建**的文件进不了库；
+# 现在根规则收紧成只忽略 `gen/schemas/`，把本目录放出来，再由这份文件把
+# 真正该忽略的构建中间产物挡掉。
+
+# Gradle 与 AGP 的构建输出
+/app/build/
+/build/
+/buildSrc/build/
+/.gradle/
+/buildSrc/.gradle/
+/local.properties
+/captures/
+.cxx/
+
+# Rust 侧的交叉编译产物（由 buildSrc 的 rustBuild* 任务写入）
+/app/src/main/jniLibs/
+
+# IDE
+.idea/
+*.iml
+
+# 密钥与签名材料 —— 绝不进库
+*.jks
+*.keystore
+keystore.properties
+# scripts/sign-apk.ps1 在首次运行时生成的本地签名材料
+# （local-release.jks + local-release.properties，里面是明文口令）
+/keystore/
+
+# auto-generated per machine by `tauri android init`
+tauri.settings.gradle
